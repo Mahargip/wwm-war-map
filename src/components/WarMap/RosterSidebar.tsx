@@ -101,8 +101,20 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({
     const tanks = state.players.filter((p) => p.role === 'Tank').length;
     const dps = state.players.filter((p) => p.role === 'DPS').length;
     const healers = state.players.filter((p) => p.role === 'Healer').length;
-    const placedCount = state.placements.filter((p) => p.kind === 'player' || p.kind === 'team').length;
-    return { tanks, dps, healers, placedCount };
+    const playerIdSet = new Set(state.players.map((p) => p.id));
+    const placedUniqueIds = new Set<string>();
+    for (const pl of state.placements) {
+      if (pl.kind === 'player' && playerIdSet.has(pl.refId)) {
+        placedUniqueIds.add(pl.refId);
+      } else if (pl.kind === 'team') {
+        for (const p of state.players) {
+          if (p.teamId === pl.refId) {
+            placedUniqueIds.add(p.id);
+          }
+        }
+      }
+    }
+    return { tanks, dps, healers, placedCount: placedUniqueIds.size };
   }, [state.players, state.placements]);
 
   const handleAddPlayerSubmit = (e: React.FormEvent) => {
@@ -431,7 +443,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({
                                 return (
                                   <div
                                     key={player.id}
-                                    className={`player-item ${isPl ? 'placed' : ''}`}
+                                    className={`player-item ${isPl || isPlaced ? 'placed' : ''}`}
                                     draggable
                                     onDragStart={(e) => {
                                       e.dataTransfer.setData('application/x-wwm-item', JSON.stringify({ kind: 'player', id: player.id }));
@@ -449,6 +461,19 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({
                                           {pathway.label}
                                         </div>
                                       )}
+                                      <select
+                                        className="select"
+                                        style={{ marginTop: 3, padding: '2px 4px', fontSize: 10 }}
+                                        value={player.teamId ?? ''}
+                                        aria-label={`Assign ${player.name} to team`}
+                                        onClick={(e) => e.stopPropagation()}
+                                        onChange={(e) => updatePlayer(player.id, { teamId: e.target.value || null })}
+                                      >
+                                        <option value="">Unassigned</option>
+                                        {state.teams.map((t) => (
+                                          <option key={t.id} value={t.id}>{t.name}</option>
+                                        ))}
+                                      </select>
                                     </div>
                                     <button
                                       type="button"
@@ -564,7 +589,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({
             {filteredPlayers.map((player) => (
               <div
                 key={player.id}
-                className={`player-item ${placedPlayerIds.has(player.id) ? 'placed' : ''}`}
+                className={`player-item ${placedPlayerIds.has(player.id) || (player.teamId ? placedTeamIds.has(player.teamId) : false) ? 'placed' : ''}`}
                 draggable
                 onDragStart={(e) => {
                   e.dataTransfer.setData('application/x-wwm-item', JSON.stringify({ kind: 'player', id: player.id }));
@@ -575,6 +600,19 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({
                     <span style={{ fontWeight: 500 }}>{player.name}</span>
                     <span className={`role-badge ${player.role}`}>{player.role}</span>
                   </div>
+                  <select
+                    className="select"
+                    style={{ marginTop: 3, padding: '2px 4px', fontSize: 10 }}
+                    value={player.teamId ?? ''}
+                    aria-label={`Assign ${player.name} to team`}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => updatePlayer(player.id, { teamId: e.target.value || null })}
+                  >
+                    <option value="">Unassigned</option>
+                    {state.teams.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
                 </div>
                 <button
                   type="button"
