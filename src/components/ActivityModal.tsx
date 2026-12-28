@@ -70,9 +70,9 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({ onClose }) => {
 
         {/* Live Board Version / Activity Log */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-          <strong style={{ fontSize: 13 }}>Live change log ({state.activityLog.length}/25)</strong>
+          <strong style={{ fontSize: 13 }}>Live change log ({state.activityLog.length}/40)</strong>
           <span style={{ fontSize: 11, color: 'var(--muted)' }}>
-            Latest 15 changes support instant Revert
+            Latest 20 changes support instant Revert
           </span>
         </div>
 

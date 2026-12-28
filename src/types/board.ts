@@ -177,6 +177,7 @@ export interface ActivityEntry {
   user: string;
   area: ActivityArea;
   action: string;
+  groupKey?: string;
   snapshot?: Omit<BoardSnapshot, 'customMapDataUrl'>;
 }
 

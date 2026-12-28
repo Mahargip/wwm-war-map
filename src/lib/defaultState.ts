@@ -490,7 +490,7 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
   const validAreas = new Set(['War Map', 'Roster Sheet', 'Guide', 'Board']);
   const activityLog = Array.isArray(raw.activityLog)
     ? raw.activityLog
-        .slice(0, 25)
+        .slice(0, 40)
         .filter((a) => a && typeof a === 'object')
         .map((a, idx) => ({
           id: capStr(a.id, 64) || `act-${crypto.randomUUID().slice(0, 8)}`,
@@ -498,7 +498,8 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
           user: capStr(a.user, 40) || 'Guest',
           area: (validAreas.has(a.area) ? a.area : 'Board') as 'War Map' | 'Roster Sheet' | 'Guide' | 'Board',
           action: capStr(a.action, 140) || 'Updated board',
-          ...(idx < 15 && a.snapshot && typeof a.snapshot === 'object' ? { snapshot: a.snapshot } : {}),
+          ...(typeof a.groupKey === 'string' && a.groupKey ? { groupKey: capStr(a.groupKey, 64) } : {}),
+          ...(idx < 20 && a.snapshot && typeof a.snapshot === 'object' ? { snapshot: a.snapshot } : {}),
         }))
     : [];
 

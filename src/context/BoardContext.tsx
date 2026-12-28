@@ -64,8 +64,9 @@ function getInitialRoom(): string {
 }
 
 const DISPLAY_NAME_KEY = 'roti_display_name';
-const MAX_ACTIVITY_ENTRIES = 25;
-const MAX_REVERTIBLE_SNAPSHOTS = 15;
+const MAX_ACTIVITY_ENTRIES = 40;
+const MAX_REVERTIBLE_SNAPSHOTS = 20;
+const ACTIVITY_COALESCE_MS = 20_000;
 const CURSOR_THROTTLE_MS = 100;
 const CURSOR_MIN_DELTA = 0.0025;
 const CURSOR_STALE_MS = 4500;
@@ -371,7 +372,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (
       updater: (prev: BoardState) => BoardState,
       recordHistory = true,
-      logMeta?: { area: ActivityArea; action: string },
+      logMeta?: { area: ActivityArea; action: string; groupKey?: string },
     ) => {
       const prev = stateRef.current;
       const updated = updater(prev);
@@ -382,16 +383,29 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const actor = userNameRef.current || 'Guest';
         const lightSnap = extractLightSnapshot(updated);
         const head = nextLog[0];
+        const sameTarget = logMeta.groupKey
+          ? head?.groupKey === logMeta.groupKey
+          : head?.action === logMeta.action;
         const withinCoalesce =
           head &&
           head.user === actor &&
           head.area === logMeta.area &&
-          head.action === logMeta.action &&
-          Date.now() - Date.parse(head.timestamp) < 3000;
+          sameTarget &&
+          Date.now() - Date.parse(head.timestamp) < ACTIVITY_COALESCE_MS;
 
         if (withinCoalesce) {
+          const mergedAction =
+            head.action.startsWith('Added player') && logMeta.action.startsWith('Updated player')
+              ? logMeta.action.replace(/^Updated player/, 'Added player')
+              : logMeta.action;
           nextLog = [
-            { ...head, timestamp: nowIso, snapshot: lightSnap },
+            {
+              ...head,
+              timestamp: nowIso,
+              action: mergedAction.slice(0, 140),
+              ...(logMeta.groupKey ? { groupKey: logMeta.groupKey } : {}),
+              snapshot: lightSnap,
+            },
             ...nextLog.slice(1),
           ];
         } else {
@@ -401,6 +415,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             user: actor,
             area: logMeta.area,
             action: logMeta.action.slice(0, 140),
+            ...(logMeta.groupKey ? { groupKey: logMeta.groupKey } : {}),
             snapshot: lightSnap,
           };
           nextLog = [entry, ...nextLog]
@@ -484,7 +499,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       commit(
         (prev) => ({ ...prev, players: [...prev.players, player] }),
         true,
-        { area: 'Roster Sheet', action: `Added player "${player.name}"` },
+        { area: 'Roster Sheet', action: `Added player "${player.name}"`, groupKey: `player:${player.id}` },
       );
       return player;
     },
@@ -529,7 +544,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           };
         },
         true,
-        { area: 'Roster Sheet', action: `Updated player "${label}"` },
+        { area: 'Roster Sheet', action: `Updated player "${label}"`, groupKey: `player:${id}` },
       );
     },
     [commit],
@@ -619,7 +634,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ),
         }),
         true,
-        { area: 'Roster Sheet', action: `Renamed team "${prevName ?? 'Team'}" to "${clean}"` },
+        { area: 'Roster Sheet', action: `Renamed team "${prevName ?? 'Team'}" to "${clean}"`, groupKey: `team:${id}` },
       );
     },
     [commit],
@@ -1087,7 +1102,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           labelStyle: { ...prev.labelStyle, ...patch },
         }),
         true,
-        { area: 'War Map', action: 'Updated map label text style' },
+        { area: 'War Map', action: 'Updated map label text style', groupKey: 'label-style' },
       );
     },
     [commit],
@@ -1345,7 +1360,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ),
         }),
         true,
-        { area: 'Guide', action: `Edited guide "${title}"` },
+        { area: 'Guide', action: `Edited guide "${title}"`, groupKey: `guide:${id}` },
       );
     },
     [commit],
