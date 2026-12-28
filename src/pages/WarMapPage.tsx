@@ -60,7 +60,7 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
   const [slotNameDraft, setSlotNameDraft] = useState('');
   const mapUploadRef = useRef<HTMLInputElement>(null);
 
-  // Global keyboard shortcuts matching wwmops.app
+  // Global keyboard shortcuts for Roti War Map
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;

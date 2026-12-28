@@ -61,7 +61,7 @@ export function importRosterFromFile(
   });
 }
 
-export function exportRosterToExcel(players: Player[], teams: Team[], filename = 'wwm-roster.xlsx'): void {
+export function exportRosterToExcel(players: Player[], teams: Team[], filename = 'roti-roster.xlsx'): void {
   const teamNameMap = new Map(teams.map((t) => [t.id, t.name]));
   const rows = players.map((p) => ({
     Name: p.name,
@@ -109,7 +109,7 @@ export function downloadRosterTemplate(): void {
   ws['!cols'] = [{ wch: 20 }, { wch: 10 }, { wch: 22 }, { wch: 24 }, { wch: 24 }, { wch: 26 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Roster Template');
-  XLSX.writeFile(wb, 'war-map-roster-template.xlsx');
+  XLSX.writeFile(wb, 'roti-roster-template.xlsx');
 }
 
 export function parseTsvPaste(

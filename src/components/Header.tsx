@@ -59,7 +59,7 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenCloudMo
             <circle cx="16" cy="16" r="2.2" fill="#12151d" />
           </svg>
           <div className="brand-wordmark">
-            WWM<span>OPS</span>
+            <span>ROTI</span>
           </div>
         </div>
 

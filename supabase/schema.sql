@@ -1,5 +1,5 @@
 -- Run this once in your Supabase Dashboard -> SQL Editor
--- Enables open-collaboration live sync for WWMOPS War Map & Roster Sheet
+-- Enables open-collaboration live sync for Roti War Map & Roster Sheet
 
 create table if not exists public.war_boards (
   room_id text primary key,

@@ -50,7 +50,7 @@ export const MARKER_CATALOG: MarkerMeta[] = [
 
 export const MARKER_MAP = new Map<string, MarkerMeta>(MARKER_CATALOG.map((m) => [m.type, m]));
 
-// Calibrated static objective positions (normalized 0..1) matching WWMOps (Blue = West, Red = East)
+// Calibrated static objective positions (normalized 0..1) for Roti GvG Arena (Blue = West, Red = East)
 export const BOSS_POINTS: { id: string; label: string; x: number; y: number }[] = [
   { id: 'boss-north', label: 'North Boss', x: 0.422, y: 0.122 },
   { id: 'boss-south', label: 'South Boss', x: 0.576, y: 0.878 },
