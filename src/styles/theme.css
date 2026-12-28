@@ -289,18 +289,18 @@ button {
   cursor: not-allowed;
 }
 
-/* Primary inverted neutral button */
+/* Primary dark burnished-gold button */
 .btn-gold {
-  background: var(--primary-bg);
-  border-color: var(--primary-bg);
-  color: var(--primary-ink);
+  background: #272115;
+  border-color: #6b5324;
+  color: #f0c975;
   font-weight: 600;
 }
 
 .btn-gold:hover:not(:disabled) {
-  background: #ffffff;
-  border-color: #ffffff;
-  color: #000000;
+  background: #332a19;
+  border-color: #d9a441;
+  color: #ffe09a;
 }
 
 .btn-danger {
