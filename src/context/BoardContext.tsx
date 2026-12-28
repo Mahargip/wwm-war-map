@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  ActivityArea,
+  ActivityEntry,
   BoardSnapshot,
   BoardState,
   CustomPathway,
@@ -10,6 +12,7 @@ import type {
   MapPreset,
   MarkerType,
   ObjectiveLayers,
+  OnlinePeer,
   PlacedUnit,
   Player,
   Point,
@@ -55,8 +58,30 @@ function getInitialRoom(): string {
   return raw ? sanitizeRoomId(raw) : 'main';
 }
 
+const DISPLAY_NAME_KEY = 'roti_display_name';
+const MAX_ACTIVITY_ENTRIES = 25;
+const MAX_REVERTIBLE_SNAPSHOTS = 15;
+
+function readSavedUserName(): string {
+  try {
+    return localStorage.getItem(DISPLAY_NAME_KEY)?.trim().slice(0, 32) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function extractLightSnapshot(state: BoardState): Omit<BoardSnapshot, 'customMapDataUrl'> {
+  const { customMapDataUrl: _omit, ...rest } = extractSnapshot(state);
+  void _omit;
+  return rest;
+}
+
 export interface BoardContextValue {
   state: BoardState;
+  clientId: string;
+  userName: string;
+  setUserName: (name: string) => void;
+  peers: OnlinePeer[];
   roomId: string;
   setRoomId: (room: string) => void;
   syncStatus: SyncStatus;
@@ -90,6 +115,7 @@ export interface BoardContextValue {
   splitEnemyMember: (placementId: string, memberId: string) => void;
   splitTeamPlayerOut: (placementId: string, playerId: string) => void;
   splitTeamIntoSinglePlayers: (placementId: string) => void;
+  splitTeamByIdOnMap: (teamId: string) => void;
   compactTeamOnMap: (teamId: string) => void;
   removePlacement: (id: string) => void;
   clearPlacements: () => void;
@@ -118,10 +144,11 @@ export interface BoardContextValue {
   addGuide: (post: Omit<GuidePost, 'id' | 'updatedAt'>) => GuidePost;
   updateGuide: (id: string, patch: Partial<Omit<GuidePost, 'id'>>) => void;
   deleteGuide: (id: string) => void;
-  // Strategy slots (5)
+  // Strategy slots (5) & History
   saveStrategySlot: (slot: number, name: string) => void;
   loadStrategySlot: (slot: number) => void;
   deleteStrategySlot: (slot: number) => void;
+  revertToActivity: (entryId: string) => void;
   resetBoardToDefault: () => void;
 }
 
@@ -142,6 +169,14 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     })(),
   );
 
+  const [userName, setUserNameRaw] = useState<string>(readSavedUserName);
+  const userNameRef = useRef<string>(userName);
+  userNameRef.current = userName;
+
+  const [peers, setPeers] = useState<OnlinePeer[]>(() => [
+    { clientId: clientIdRef.current, name: userName || 'Guest', joinedAt: new Date().toISOString() },
+  ]);
+
   const [roomId, setRoomIdRaw] = useState<string>(getInitialRoom);
   const [state, setState] = useState<BoardState>(() => createDefaultBoardState(clientIdRef.current));
   const stateRef = useRef<BoardState>(state);
@@ -151,7 +186,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [future, setFuture] = useState<BoardSnapshot[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [peerCount, setPeerCount] = useState<number>(1);
+  const peerCount = peers.length;
   const [syncNonce, setSyncNonce] = useState<number>(0);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -163,6 +198,23 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.clearTimeout(toastTimerRef.current);
     }
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const setUserName = useCallback((rawName: string) => {
+    const clean = rawName.trim().slice(0, 32) || 'Guest';
+    setUserNameRaw(clean);
+    userNameRef.current = clean;
+    try {
+      localStorage.setItem(DISPLAY_NAME_KEY, clean);
+    } catch {
+      // ignore storage failure
+    }
+    syncRef.current?.updatePresenceName(clean);
+    setPeers((prev) =>
+      prev.some((p) => p.clientId === clientIdRef.current)
+        ? prev.map((p) => (p.clientId === clientIdRef.current ? { ...p, name: clean } : p))
+        : [...prev, { clientId: clientIdRef.current, name: clean, joinedAt: new Date().toISOString() }],
+    );
   }, []);
 
   const setRoomId = useCallback((nextRoom: string) => {
@@ -183,7 +235,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     let active = true;
     const fallback = createDefaultBoardState(clientIdRef.current);
-    const client = new BoardSyncClient(roomId, clientIdRef.current, {
+    const client = new BoardSyncClient(roomId, clientIdRef.current, userNameRef.current || 'Guest', {
       onRemoteState: (remote) => {
         if (!active) return;
         setState(normalizeBoardState(remote, createDefaultBoardState(clientIdRef.current)));
@@ -193,9 +245,9 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setSyncStatus(status);
         setSyncError(errMsg ?? null);
       },
-      onPeerCountChange: (count) => {
+      onPeersChange: (nextPeers) => {
         if (!active) return;
-        setPeerCount(count);
+        setPeers(nextPeers);
       },
     });
     syncRef.current = client;
@@ -219,12 +271,56 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const commit = useCallback(
-    (updater: (prev: BoardState) => BoardState, recordHistory = true) => {
+    (
+      updater: (prev: BoardState) => BoardState,
+      recordHistory = true,
+      logMeta?: { area: ActivityArea; action: string },
+    ) => {
       const prev = stateRef.current;
       const updated = updater(prev);
+      const nowIso = new Date().toISOString();
+      let nextLog = updated.activityLog ?? prev.activityLog ?? [];
+
+      if (logMeta && recordHistory) {
+        const actor = userNameRef.current || 'Guest';
+        const lightSnap = extractLightSnapshot(updated);
+        const head = nextLog[0];
+        const withinCoalesce =
+          head &&
+          head.user === actor &&
+          head.area === logMeta.area &&
+          head.action === logMeta.action &&
+          Date.now() - Date.parse(head.timestamp) < 3000;
+
+        if (withinCoalesce) {
+          nextLog = [
+            { ...head, timestamp: nowIso, snapshot: lightSnap },
+            ...nextLog.slice(1),
+          ];
+        } else {
+          const entry: ActivityEntry = {
+            id: `act-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: nowIso,
+            user: actor,
+            area: logMeta.area,
+            action: logMeta.action.slice(0, 140),
+            snapshot: lightSnap,
+          };
+          nextLog = [entry, ...nextLog]
+            .slice(0, MAX_ACTIVITY_ENTRIES)
+            .map((item, idx) => {
+              if (idx < MAX_REVERTIBLE_SNAPSHOTS) return item;
+              const { snapshot: _drop, ...withoutSnap } = item;
+              void _drop;
+              return withoutSnap;
+            });
+        }
+      }
+
       const stamped: BoardState = {
         ...updated,
-        updatedAt: new Date().toISOString(),
+        activityLog: nextLog,
+        updatedAt: nowIso,
         updatedBy: clientIdRef.current,
       };
       if (recordHistory) {
@@ -288,7 +384,11 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         weapon2: input.weapon2 || '',
         notes: input.notes || '',
       };
-      commit((prev) => ({ ...prev, players: [...prev.players, player] }));
+      commit(
+        (prev) => ({ ...prev, players: [...prev.players, player] }),
+        true,
+        { area: 'Roster Sheet', action: `Added player "${player.name}"` },
+      );
       return player;
     },
     [commit],
@@ -296,37 +396,52 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const addMultiplePlayers = useCallback(
     (players: Player[], teams?: Team[]) => {
-      commit((prev) => ({
-        ...prev,
-        teams: teams ?? prev.teams,
-        players: [...prev.players, ...players],
-      }));
+      commit(
+        (prev) => ({
+          ...prev,
+          teams: teams ?? prev.teams,
+          players: [...prev.players, ...players],
+        }),
+        true,
+        { area: 'Roster Sheet', action: `Added ${players.length} player${players.length === 1 ? '' : 's'}` },
+      );
     },
     [commit],
   );
 
   const updatePlayer = useCallback(
     (id: string, patch: Partial<Omit<Player, 'id'>>) => {
-      commit((prev) => ({
-        ...prev,
-        players: prev.players.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-        placements: prev.placements.map((pl) =>
-          pl.kind === 'player' && pl.refId === id && patch.name
-            ? { ...pl, label: patch.name }
-            : pl,
-        ),
-      }));
+      const currentName = stateRef.current.players.find((p) => p.id === id)?.name || 'player';
+      const label = patch.name || currentName;
+      commit(
+        (prev) => ({
+          ...prev,
+          players: prev.players.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+          placements: prev.placements.map((pl) =>
+            pl.kind === 'player' && pl.refId === id && patch.name
+              ? { ...pl, label: patch.name }
+              : pl,
+          ),
+        }),
+        true,
+        { area: 'Roster Sheet', action: `Updated player "${label}"` },
+      );
     },
     [commit],
   );
 
   const deletePlayer = useCallback(
     (id: string) => {
-      commit((prev) => ({
-        ...prev,
-        players: prev.players.filter((p) => p.id !== id),
-        placements: prev.placements.filter((pl) => !(pl.kind === 'player' && pl.refId === id)),
-      }));
+      const name = stateRef.current.players.find((p) => p.id === id)?.name || 'player';
+      commit(
+        (prev) => ({
+          ...prev,
+          players: prev.players.filter((p) => p.id !== id),
+          placements: prev.placements.filter((pl) => !(pl.kind === 'player' && pl.refId === id)),
+        }),
+        true,
+        { area: 'Roster Sheet', action: `Deleted player "${name}"` },
+      );
     },
     [commit],
   );
@@ -374,7 +489,11 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         name: name?.trim() || `Team ${currentCount + 1}`,
         color: TEAM_COLORS[currentCount % TEAM_COLORS.length],
       };
-      commit((prev) => ({ ...prev, teams: [...prev.teams, team] }));
+      commit(
+        (prev) => ({ ...prev, teams: [...prev.teams, team] }),
+        true,
+        { area: 'Roster Sheet', action: `Created team "${team.name}"` },
+      );
       return team;
     },
     [commit],
@@ -384,25 +503,36 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (id: string, name: string) => {
       const clean = name.trim();
       if (!clean) return;
-      commit((prev) => ({
-        ...prev,
-        teams: prev.teams.map((t) => (t.id === id ? { ...t, name: clean } : t)),
-        placements: prev.placements.map((pl) =>
-          pl.kind === 'team' && pl.refId === id ? { ...pl, label: clean } : pl,
-        ),
-      }));
+      const prevName = stateRef.current.teams.find((t) => t.id === id)?.name;
+      if (prevName === clean) return;
+      commit(
+        (prev) => ({
+          ...prev,
+          teams: prev.teams.map((t) => (t.id === id ? { ...t, name: clean } : t)),
+          placements: prev.placements.map((pl) =>
+            pl.kind === 'team' && pl.refId === id ? { ...pl, label: clean } : pl,
+          ),
+        }),
+        true,
+        { area: 'Roster Sheet', action: `Renamed team "${prevName ?? 'Team'}" to "${clean}"` },
+      );
     },
     [commit],
   );
 
   const deleteTeam = useCallback(
     (id: string) => {
-      commit((prev) => ({
-        ...prev,
-        teams: prev.teams.filter((t) => t.id !== id),
-        players: prev.players.map((p) => (p.teamId === id ? { ...p, teamId: null } : p)),
-        placements: prev.placements.filter((pl) => !(pl.kind === 'team' && pl.refId === id)),
-      }));
+      const name = stateRef.current.teams.find((t) => t.id === id)?.name || 'Team';
+      commit(
+        (prev) => ({
+          ...prev,
+          teams: prev.teams.filter((t) => t.id !== id),
+          players: prev.players.map((p) => (p.teamId === id ? { ...p, teamId: null } : p)),
+          placements: prev.placements.filter((pl) => !(pl.kind === 'team' && pl.refId === id)),
+        }),
+        true,
+        { area: 'Roster Sheet', action: `Deleted team "${name}"` },
+      );
     },
     [commit],
   );
@@ -601,6 +731,47 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [commit, showToast],
   );
 
+  const splitTeamByIdOnMap = useCallback(
+    (teamId: string) => {
+      const team = stateRef.current.teams.find((t) => t.id === teamId);
+      const members = stateRef.current.players.filter((p) => p.teamId === teamId);
+      if (!team || members.length === 0) {
+        showToast('No members in this team to split.');
+        return;
+      }
+      commit(
+        (prev) => {
+          const teamPl = prev.placements.find((item) => item.kind === 'team' && item.refId === teamId);
+          const centerX = teamPl ? teamPl.x : prev.sidesSwapped ? 0.68 : 0.32;
+          const centerY = teamPl ? teamPl.y : 0.5;
+          const memberIds = new Set(members.map((m) => m.id));
+          const remaining = prev.placements.filter(
+            (item) =>
+              !(item.kind === 'team' && item.refId === teamId) &&
+              !(item.kind === 'player' && memberIds.has(item.refId)),
+          );
+          const radius = 0.048;
+          const solos: PlacedUnit[] = members.map((m, idx) => {
+            const angle = (idx / members.length) * Math.PI * 2 - Math.PI / 2;
+            return {
+              id: `pl-${crypto.randomUUID().slice(0, 8)}`,
+              kind: 'player',
+              refId: m.id,
+              label: m.name,
+              x: Math.max(0.03, Math.min(0.97, centerX + Math.cos(angle) * radius)),
+              y: Math.max(0.03, Math.min(0.97, centerY + Math.sin(angle) * radius)),
+            };
+          });
+          return { ...prev, placements: [...remaining, ...solos] };
+        },
+        true,
+        { area: 'War Map', action: `Split all ${members.length} players of "${team.name}"` },
+      );
+      showToast(`Split all ${members.length} players of ${team.name}.`);
+    },
+    [commit, showToast],
+  );
+
   const compactTeamOnMap = useCallback(
     (teamId: string) => {
       let message = 'Compacted team formation.';
@@ -662,11 +833,15 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const clearPlacements = useCallback(() => {
-    commit((prev) => ({
-      ...prev,
-      placements: [],
-      markers: [],
-    }));
+    commit(
+      (prev) => ({
+        ...prev,
+        placements: [],
+        markers: [],
+      }),
+      true,
+      { area: 'War Map', action: 'Cleared all placements and markers' },
+    );
     showToast('Cleared all placements and markers.');
   }, [commit, showToast]);
 
@@ -785,27 +960,31 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const switchSides = useCallback(() => {
     let nextSwapped = false;
     const mirrorX = (x: number) => Number((1 - x).toFixed(4));
-    commit((prev) => {
-      nextSwapped = !prev.sidesSwapped;
-      const o = prev.objectives;
-      return {
-        ...prev,
-        sidesSwapped: nextSwapped,
-        placements: prev.placements.map((pl) => ({ ...pl, x: mirrorX(pl.x) })),
-        markers: prev.markers.map((m) => ({ ...m, x: mirrorX(m.x) })),
-        strokes: prev.strokes.map((s) => ({
-          ...s,
-          points: s.points.map((pt) => ({ x: mirrorX(pt.x), y: pt.y })),
-        })),
-        objectives: {
-          ...o,
-          blueTree: { x: mirrorX(o.blueTree.x), y: o.blueTree.y },
-          redTree: { x: mirrorX(o.redTree.x), y: o.redTree.y },
-          blueGoose: clampGoosePosition('blue', { x: mirrorX(o.blueGoose.x), y: o.blueGoose.y }, nextSwapped),
-          redGoose: clampGoosePosition('red', { x: mirrorX(o.redGoose.x), y: o.redGoose.y }, nextSwapped),
-        },
-      };
-    });
+    commit(
+      (prev) => {
+        nextSwapped = !prev.sidesSwapped;
+        const o = prev.objectives;
+        return {
+          ...prev,
+          sidesSwapped: nextSwapped,
+          placements: prev.placements.map((pl) => ({ ...pl, x: mirrorX(pl.x) })),
+          markers: prev.markers.map((m) => ({ ...m, x: mirrorX(m.x) })),
+          strokes: prev.strokes.map((s) => ({
+            ...s,
+            points: s.points.map((pt) => ({ x: mirrorX(pt.x), y: pt.y })),
+          })),
+          objectives: {
+            ...o,
+            blueTree: { x: mirrorX(o.blueTree.x), y: o.blueTree.y },
+            redTree: { x: mirrorX(o.redTree.x), y: o.redTree.y },
+            blueGoose: clampGoosePosition('blue', { x: mirrorX(o.blueGoose.x), y: o.blueGoose.y }, nextSwapped),
+            redGoose: clampGoosePosition('red', { x: mirrorX(o.redGoose.x), y: o.redGoose.y }, nextSwapped),
+          },
+        };
+      },
+      true,
+      { area: 'War Map', action: 'Switched Blue / Red sides' },
+    );
     showToast(
       nextSwapped
         ? 'Switched sides: Red (West) ↔ Blue (East)'
@@ -972,10 +1151,14 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         id: `guide-${crypto.randomUUID().slice(0, 8)}`,
         updatedAt: new Date().toISOString(),
       };
-      commit((prev) => ({
-        ...prev,
-        guides: [created, ...prev.guides],
-      }));
+      commit(
+        (prev) => ({
+          ...prev,
+          guides: [created, ...prev.guides],
+        }),
+        true,
+        { area: 'Guide', action: `Published guide "${created.title}"` },
+      );
       showToast(`Published "${created.title}".`);
       return created;
     },
@@ -984,23 +1167,55 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const updateGuide = useCallback(
     (id: string, patch: Partial<Omit<GuidePost, 'id'>>) => {
-      commit((prev) => ({
-        ...prev,
-        guides: prev.guides.map((g) =>
-          g.id === id ? { ...g, ...patch, updatedAt: new Date().toISOString() } : g,
-        ),
-      }));
+      const title = patch.title || stateRef.current.guides.find((g) => g.id === id)?.title || 'guide';
+      commit(
+        (prev) => ({
+          ...prev,
+          guides: prev.guides.map((g) =>
+            g.id === id ? { ...g, ...patch, updatedAt: new Date().toISOString() } : g,
+          ),
+        }),
+        true,
+        { area: 'Guide', action: `Edited guide "${title}"` },
+      );
     },
     [commit],
   );
 
   const deleteGuide = useCallback(
     (id: string) => {
-      commit((prev) => ({
-        ...prev,
-        guides: prev.guides.filter((g) => g.id !== id),
-      }));
+      const title = stateRef.current.guides.find((g) => g.id === id)?.title || 'guide';
+      commit(
+        (prev) => ({
+          ...prev,
+          guides: prev.guides.filter((g) => g.id !== id),
+        }),
+        true,
+        { area: 'Guide', action: `Deleted guide "${title}"` },
+      );
       showToast('Deleted guide post.');
+    },
+    [commit, showToast],
+  );
+
+  const revertToActivity = useCallback(
+    (entryId: string) => {
+      const target = stateRef.current.activityLog.find((a) => a.id === entryId);
+      if (!target?.snapshot) {
+        showToast('No revert snapshot available for this entry.');
+        return;
+      }
+      const timeLabel = new Date(target.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      commit(
+        (prev) => ({
+          ...prev,
+          ...target.snapshot,
+          customMapDataUrl: prev.customMapDataUrl,
+        }),
+        true,
+        { area: 'Board', action: `Reverted to version from ${timeLabel}` },
+      );
+      showToast(`Reverted to version from ${timeLabel}.`);
     },
     [commit, showToast],
   );
@@ -1008,6 +1223,10 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const value = useMemo<BoardContextValue>(
     () => ({
       state,
+      clientId: clientIdRef.current,
+      userName,
+      setUserName,
+      peers,
       roomId,
       setRoomId,
       syncStatus,
@@ -1039,6 +1258,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       splitEnemyMember,
       splitTeamPlayerOut,
       splitTeamIntoSinglePlayers,
+      splitTeamByIdOnMap,
       compactTeamOnMap,
       removePlacement,
       clearPlacements,
@@ -1058,6 +1278,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       saveStrategySlot,
       loadStrategySlot,
       deleteStrategySlot,
+      revertToActivity,
       resetBoardToDefault,
       addCustomPathway,
       deleteCustomPathway,
@@ -1069,6 +1290,9 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }),
     [
       state,
+      userName,
+      setUserName,
+      peers,
       roomId,
       setRoomId,
       syncStatus,
@@ -1099,6 +1323,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       splitEnemyMember,
       splitTeamPlayerOut,
       splitTeamIntoSinglePlayers,
+      splitTeamByIdOnMap,
       compactTeamOnMap,
       removePlacement,
       clearPlacements,
@@ -1118,6 +1343,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       saveStrategySlot,
       loadStrategySlot,
       deleteStrategySlot,
+      revertToActivity,
       resetBoardToDefault,
       addCustomPathway,
       deleteCustomPathway,

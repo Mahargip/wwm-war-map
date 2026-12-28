@@ -1,5 +1,5 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
-import type { BoardState, CloudConfig, SyncStatus } from '../types/board';
+import type { BoardState, CloudConfig, OnlinePeer, SyncStatus } from '../types/board';
 
 const LOCAL_BOARD_PREFIX = 'wwmops_board_';
 const MAX_PAYLOAD_BYTES = 900_000; // Stay safely under DB 1 MB cap
@@ -84,12 +84,14 @@ export function writeLocalBoard(roomId: string, state: BoardState): void {
 export interface SyncCallbacks {
   onRemoteState: (state: BoardState) => void;
   onStatusChange: (status: SyncStatus, errorMessage?: string) => void;
-  onPeerCountChange: (count: number) => void;
+  onPeersChange: (peers: OnlinePeer[]) => void;
 }
 
 export class BoardSyncClient {
   private roomId: string;
   private clientId: string;
+  private userName: string;
+  private joinedAt: string;
   private callbacks: SyncCallbacks;
   private supabase: SupabaseClient | null = null;
   private channel: RealtimeChannel | null = null;
@@ -101,10 +103,27 @@ export class BoardSyncClient {
   private isFetchingLatest = false;
   private disposed = false;
 
-  constructor(roomId: string, clientId: string, callbacks: SyncCallbacks) {
+  constructor(roomId: string, clientId: string, userName: string, callbacks: SyncCallbacks) {
     this.roomId = sanitizeRoomId(roomId);
     this.clientId = clientId;
+    this.userName = userName || 'Guest';
+    this.joinedAt = new Date().toISOString();
     this.callbacks = callbacks;
+  }
+
+  private emitSelfOnly(): void {
+    this.callbacks.onPeersChange([
+      { clientId: this.clientId, name: this.userName || 'Guest', joinedAt: this.joinedAt },
+    ]);
+  }
+
+  updatePresenceName(name: string): void {
+    this.userName = name.trim().slice(0, 32) || 'Guest';
+    if (this.channel) {
+      void this.channel.track({ name: this.userName, online_at: this.joinedAt });
+    } else {
+      this.emitSelfOnly();
+    }
   }
 
   private async fetchLatestIfNewer(): Promise<void> {
@@ -149,7 +168,7 @@ export class BoardSyncClient {
     if (!config) {
       this.setupLocalBroadcast();
       this.callbacks.onStatusChange('local');
-      this.callbacks.onPeerCountChange(1);
+      this.emitSelfOnly();
       return readLocalBoard(this.roomId) ?? initialFallback;
     }
 
@@ -231,15 +250,26 @@ export class BoardSyncClient {
       );
 
       ch.on('presence', { event: 'sync' }, () => {
-        const state = ch.presenceState();
-        const count = Object.keys(state).length;
-        this.callbacks.onPeerCountChange(Math.max(1, count));
+        const presence = ch.presenceState();
+        const peers: OnlinePeer[] = [];
+        for (const [key, metas] of Object.entries(presence)) {
+          const latest = Array.isArray(metas) && metas.length > 0 ? (metas[metas.length - 1] as { name?: string; online_at?: string }) : {};
+          peers.push({
+            clientId: key,
+            name: typeof latest.name === 'string' && latest.name.trim() ? latest.name.trim().slice(0, 32) : 'Guest',
+            joinedAt: typeof latest.online_at === 'string' ? latest.online_at : this.joinedAt,
+          });
+        }
+        if (!peers.some((p) => p.clientId === this.clientId)) {
+          peers.push({ clientId: this.clientId, name: this.userName, joinedAt: this.joinedAt });
+        }
+        this.callbacks.onPeersChange(peers);
       });
 
       ch.subscribe(async (status) => {
         if (this.disposed) return;
         if (status === 'SUBSCRIBED') {
-          await ch.track({ online_at: new Date().toISOString() });
+          await ch.track({ name: this.userName, online_at: this.joinedAt });
           this.callbacks.onStatusChange('cloud-connected');
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           this.callbacks.onStatusChange('error', 'Realtime channel disconnected');
@@ -269,7 +299,7 @@ export class BoardSyncClient {
       this.setupLocalBroadcast();
       const msg = err instanceof Error ? err.message : 'Unable to connect to Supabase';
       this.callbacks.onStatusChange('error', msg);
-      this.callbacks.onPeerCountChange(1);
+      this.emitSelfOnly();
       return readLocalBoard(this.roomId) ?? initialFallback;
     }
   }

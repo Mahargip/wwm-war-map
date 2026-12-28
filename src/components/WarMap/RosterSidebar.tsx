@@ -6,10 +6,12 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
+  Pencil,
   Plus,
   Search,
   Table2,
   Trash2,
+  Ungroup,
   UserPlus,
   Users,
   X,
@@ -33,6 +35,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
     deleteTeam,
     placePlayer,
     placeTeam,
+    splitTeamByIdOnMap,
     compactTeamOnMap,
     showToast,
   } = useBoard();
@@ -277,7 +280,28 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                         ({members.length})
                       </span>
                     </div>
-                    <div style={{ display: 'flex', gap: 3 }}>
+                    <div style={{ display: 'flex', gap: 2 }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ padding: '0 4px', height: 22 }}
+                        onClick={() => {
+                          setEditingTeamId(team.id);
+                          setEditingTeamName(team.name);
+                        }}
+                        title={`Rename ${team.name}`}
+                      >
+                        <Pencil size={10} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ padding: '0 4px', height: 22 }}
+                        onClick={() => splitTeamByIdOnMap(team.id)}
+                        title={`Split all players of ${team.name} onto map`}
+                      >
+                        <Ungroup size={11} />
+                      </button>
                       <button
                         type="button"
                         className={`btn btn-sm ${
@@ -285,7 +309,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                             ? 'btn-active'
                             : ''
                         }`}
-                        style={{ padding: '0 5px' }}
+                        style={{ padding: '0 4px', height: 22 }}
                         onClick={() => compactTeamOnMap(team.id)}
                         title={
                           state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact')
@@ -294,28 +318,28 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                         }
                       >
                         {state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact') ? (
-                          <Maximize2 size={11} />
+                          <Maximize2 size={10} />
                         ) : (
-                          <Minimize2 size={11} />
+                          <Minimize2 size={10} />
                         )}
                       </button>
                       <button
                         type="button"
                         className={`btn btn-sm ${isPlaced ? 'btn-active' : ''}`}
-                        style={{ padding: '0 5px' }}
+                        style={{ padding: '0 4px', height: 22 }}
                         onClick={() => placeTeam(team.id)}
                         title={`Place ${team.name} on map`}
                       >
-                        <MapPin size={11} />
+                        <MapPin size={10} />
                       </button>
                       <button
                         type="button"
                         className="btn btn-sm"
-                        style={{ padding: '2px 5px', color: 'var(--danger)' }}
+                        style={{ padding: '0 4px', height: 22, color: 'var(--danger)' }}
                         onClick={() => deleteTeam(team.id)}
                         title={`Delete ${team.name}`}
                       >
-                        <Trash2 size={11} />
+                        <Trash2 size={10} />
                       </button>
                     </div>
                   </div>

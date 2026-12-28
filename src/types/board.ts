@@ -133,8 +133,26 @@ export interface StrategySlot {
   snapshot: BoardSnapshot;
 }
 
+export interface OnlinePeer {
+  clientId: string;
+  name: string;
+  joinedAt: string;
+}
+
+export type ActivityArea = 'War Map' | 'Roster Sheet' | 'Guide' | 'Board';
+
+export interface ActivityEntry {
+  id: string;
+  timestamp: string;
+  user: string;
+  area: ActivityArea;
+  action: string;
+  snapshot?: Omit<BoardSnapshot, 'customMapDataUrl'>;
+}
+
 export interface BoardState extends BoardSnapshot {
   strategySlots: StrategySlot[];
+  activityLog: ActivityEntry[];
   updatedAt: string;
   updatedBy: string;
 }

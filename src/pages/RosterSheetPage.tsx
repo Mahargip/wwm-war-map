@@ -7,6 +7,7 @@ import {
   Download,
   FileSpreadsheet,
   MapPin,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -40,6 +41,8 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
     deletePlayer,
     duplicatePlayer,
     addTeam,
+    renameTeam,
+    deleteTeam,
     placePlayer,
     removePlacement,
     showToast,
@@ -51,6 +54,8 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [newTeamName, setNewTeamName] = useState('');
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
+  const [editingTeamName, setEditingTeamName] = useState('');
   const [pathwaysModalOpen, setPathwaysModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -257,19 +262,77 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
           const tk = members.filter((m) => m.role === 'Tank').length;
           const dp = members.filter((m) => m.role === 'DPS').length;
           const hl = members.filter((m) => m.role === 'Healer').length;
+          const isEditing = editingTeamId === t.id;
           return (
-            <button
+            <div
               key={t.id}
-              type="button"
               className={`team-chip ${teamFilter === t.id ? 'active' : ''}`}
-              onClick={() => setTeamFilter(t.id)}
+              onClick={() => {
+                if (!isEditing) setTeamFilter(t.id);
+              }}
             >
               <span className="team-dot" style={{ background: t.color }} />
-              <strong>{t.name}</strong>
+              {isEditing ? (
+                <input
+                  className="input"
+                  style={{ width: 120, padding: '2px 5px', height: 22, fontSize: 12 }}
+                  value={editingTeamName}
+                  autoFocus
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => setEditingTeamName(e.target.value)}
+                  onBlur={() => {
+                    renameTeam(t.id, editingTeamName);
+                    setEditingTeamId(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      renameTeam(t.id, editingTeamName);
+                      setEditingTeamId(null);
+                    } else if (e.key === 'Escape') {
+                      setEditingTeamId(null);
+                    }
+                  }}
+                />
+              ) : (
+                <strong
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setEditingTeamId(t.id);
+                    setEditingTeamName(t.name);
+                  }}
+                  title="Double-click or click pencil to rename"
+                >
+                  {t.name}
+                </strong>
+              )}
               <span style={{ fontSize: 11, fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>
                 {tk}T/{dp}D/{hl}H
               </span>
-            </button>
+              <button
+                type="button"
+                style={{ border: 'none', background: 'transparent', color: 'var(--muted)', padding: '0 2px', display: 'inline-flex' }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditingTeamId(t.id);
+                  setEditingTeamName(t.name);
+                }}
+                title={`Rename ${t.name}`}
+              >
+                <Pencil size={11} />
+              </button>
+              <button
+                type="button"
+                style={{ border: 'none', background: 'transparent', color: 'var(--danger)', padding: '0 2px', display: 'inline-flex' }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (teamFilter === t.id) setTeamFilter('ALL');
+                  deleteTeam(t.id);
+                }}
+                title={`Delete ${t.name}`}
+              >
+                <Trash2 size={11} />
+              </button>
+            </div>
           );
         })}
 

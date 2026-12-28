@@ -4,6 +4,8 @@ import { Header, type AppRoute } from './components/Header';
 import { WarMapPage } from './pages/WarMapPage';
 import { RosterSheetPage } from './pages/RosterSheetPage';
 import { GuidePage } from './pages/GuidePage';
+import { NamePromptModal } from './components/NamePromptModal';
+import { ActivityModal } from './components/ActivityModal';
 
 function getInitialRoute(): AppRoute {
   if (window.location.pathname.startsWith('/map')) return 'map';
@@ -12,8 +14,9 @@ function getInitialRoute(): AppRoute {
 }
 
 const AppInner: React.FC = () => {
-  const { toast } = useBoard();
+  const { toast, userName } = useBoard();
   const [route, setRoute] = useState<AppRoute>(getInitialRoute);
+  const [activityOpen, setActivityOpen] = useState(false);
 
   const navigate = (next: AppRoute) => {
     setRoute(next);
@@ -30,10 +33,16 @@ const AppInner: React.FC = () => {
 
   return (
     <div className="app-shell">
-      <Header route={route} onNavigate={navigate} />
+      <Header
+        route={route}
+        onNavigate={navigate}
+        onOpenActivity={() => setActivityOpen(true)}
+      />
       {route === 'guide' && <GuidePage />}
       {route === 'map' && <WarMapPage onOpenRosterSheet={() => navigate('roster')} />}
       {route === 'roster' && <RosterSheetPage onGoToMap={() => navigate('map')} />}
+      {!userName && <NamePromptModal />}
+      {activityOpen && <ActivityModal onClose={() => setActivityOpen(false)} />}
       {toast && <div className="global-toast">{toast}</div>}
     </div>
   );

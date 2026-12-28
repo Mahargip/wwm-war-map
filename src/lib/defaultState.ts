@@ -421,6 +421,21 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
 
   const strategySlots = Array.isArray(raw.strategySlots) ? raw.strategySlots.slice(0, 5) : [];
 
+  const validAreas = new Set(['War Map', 'Roster Sheet', 'Guide', 'Board']);
+  const activityLog = Array.isArray(raw.activityLog)
+    ? raw.activityLog
+        .slice(0, 25)
+        .filter((a) => a && typeof a === 'object')
+        .map((a, idx) => ({
+          id: capStr(a.id, 64) || `act-${crypto.randomUUID().slice(0, 8)}`,
+          timestamp: typeof a.timestamp === 'string' ? a.timestamp : new Date().toISOString(),
+          user: capStr(a.user, 40) || 'Guest',
+          area: (validAreas.has(a.area) ? a.area : 'Board') as 'War Map' | 'Roster Sheet' | 'Guide' | 'Board',
+          action: capStr(a.action, 140) || 'Updated board',
+          ...(idx < 15 && a.snapshot && typeof a.snapshot === 'object' ? { snapshot: a.snapshot } : {}),
+        }))
+    : [];
+
   const rawObj = raw.objectives ?? fallback.objectives;
   const gvgPhase =
     raw.gvgPhase === 0 || raw.gvgPhase === 5 || raw.gvgPhase === 10 || raw.gvgPhase === 15 || raw.gvgPhase === 20 || raw.gvgPhase === 25
@@ -441,6 +456,7 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
     customWeapons,
     guides,
     strategySlots,
+    activityLog,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : fallback.updatedAt,
     updatedBy: typeof raw.updatedBy === 'string' ? raw.updatedBy.slice(0, 64) : fallback.updatedBy,
     objectives: {
@@ -462,6 +478,7 @@ export function createDefaultBoardState(clientId: string): BoardState {
   return {
     ...createDefaultSnapshot(),
     strategySlots: [],
+    activityLog: [],
     updatedAt: new Date().toISOString(),
     updatedBy: clientId,
   };

@@ -12,18 +12,18 @@ export interface PathwayDef {
 export const HYBRID_COLOR = '#9a9ca2';
 
 export const BUILTIN_PATHWAYS: PathwayDef[] = [
-  { name: 'Bellstrike Splendor', weapon1: 'Nameless Sword', weapon2: 'Nameless Spear', color: '#e8b85a' },
-  { name: 'Stonesplit Strength', weapon1: 'Phalanxbane Blade', weapon2: 'Snowparting Blade', color: '#6ca6ea' },
-  { name: 'Silkbind Jade', weapon1: 'Inkwell Fan', weapon2: 'Vernal Umbrella', color: '#58c4a6' },
-  { name: 'Bamboocut Wind', weapon1: 'Mortal Rope Dart', weapon2: 'Infernal Twinblades', color: '#c48de8' },
-  { name: 'Bellstrike Umbra', weapon1: 'Strategic Sword', weapon2: 'Heavenquaker Spear', color: '#d98a4a' },
-  { name: 'Stonesplit Might', weapon1: 'Thundercry Blade', weapon2: 'Stormbreaker Spear', color: '#82b8f5' },
-  { name: 'Silkbind Deluge', weapon1: 'Panacea Fan', weapon2: 'Soulshade Umbrella', color: '#5fc39c' },
+  { name: 'Bamboocut Draught', weapon1: 'Skystrike Gauntlets', weapon2: 'Riven Twinblades', color: '#a573d8' },
   { name: 'Bamboocut Dust', weapon1: 'Everspring Umbrella', weapon2: 'Unfettered Rope Dart', color: '#b17ce0' },
   { name: 'Bamboocut Kite', weapon1: 'Heavenwill Gauntlet', weapon2: 'Skygrasp Rope Dart', color: '#d49ef0' },
-  { name: 'Silkbind Wings', weapon1: 'Willowbend Fan', weapon2: 'Museflow Waist Drum', color: '#7cd6b8' },
-  { name: 'Bamboocut Draught', weapon1: 'Skystrike Gauntlets', weapon2: 'Riven Twinblades', color: '#a573d8' },
+  { name: 'Bamboocut Wind', weapon1: 'Mortal Rope Dart', weapon2: 'Infernal Twinblades', color: '#c48de8' },
   { name: 'Bellstrike Bolt', weapon1: 'Trialedge Spear', weapon2: 'Peakwane Spear', color: '#f0a44b' },
+  { name: 'Bellstrike Splendor', weapon1: 'Nameless Sword', weapon2: 'Nameless Spear', color: '#e8b85a' },
+  { name: 'Bellstrike Umbra', weapon1: 'Strategic Sword', weapon2: 'Heavenquaker Spear', color: '#d98a4a' },
+  { name: 'Silkbind Deluge', weapon1: 'Panacea Fan', weapon2: 'Soulshade Umbrella', color: '#5fc39c' },
+  { name: 'Silkbind Jade', weapon1: 'Inkwell Fan', weapon2: 'Vernal Umbrella', color: '#58c4a6' },
+  { name: 'Silkbind Wings', weapon1: 'Willowbend Fan', weapon2: 'Museflow Waist Drum', color: '#7cd6b8' },
+  { name: 'Stonesplit Might', weapon1: 'Thundercry Blade', weapon2: 'Stormbreaker Spear', color: '#82b8f5' },
+  { name: 'Stonesplit Strength', weapon1: 'Phalanxbane Blade', weapon2: 'Snowparting Blade', color: '#6ca6ea' },
 ];
 
 export const PATHWAY_COLORS = [
@@ -46,7 +46,7 @@ export function getAllPathways(customPathways: CustomPathway[] = []): PathwayDef
     color: cp.color || '#d9a441',
     isCustom: true,
   }));
-  return [...BUILTIN_PATHWAYS, ...custom];
+  return [...BUILTIN_PATHWAYS, ...custom].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function getAllWeaponNames(customPathways: CustomPathway[] = [], customWeapons: string[] = []): string[] {
@@ -71,7 +71,7 @@ export function getAllWeaponNames(customPathways: CustomPathway[] = [], customWe
   for (const cw of customWeapons) {
     add(cw);
   }
-  return list;
+  return list.sort((a, b) => a.localeCompare(b));
 }
 
 export function findPathwayByName(name: string, customPathways: CustomPathway[] = []): PathwayDef | undefined {
