@@ -17,11 +17,11 @@ import type {
   Team,
 } from '../types/board';
 import {
-  QUICK_POPULATE_ENEMIES,
   TEAM_COLORS,
   clampGoosePosition,
   createDefaultBoardState,
   createEnemyPlacement,
+  getQuickPopulateEnemies,
   normalizeBoardState,
 } from '../lib/defaultState';
 import { BoardSyncClient, getCloudConfig } from '../lib/sync';
@@ -37,6 +37,7 @@ function extractSnapshot(state: BoardState): BoardSnapshot {
     strokes: state.strokes,
     objectives: state.objectives,
     mapPreset: state.mapPreset,
+    sidesSwapped: state.sidesSwapped,
     customMapDataUrl: state.customMapDataUrl,
     gvgPhase: state.gvgPhase,
   };
@@ -100,6 +101,7 @@ export interface BoardContextValue {
   moveObjectivePoint: (key: 'blueTree' | 'redTree' | 'blueGoose' | 'redGoose', p: Point, commitHistory?: boolean) => void;
   setGvgPhase: (phase: GvgPhase) => void;
   setMapPreset: (preset: MapPreset) => void;
+  switchSides: () => void;
   setCustomMap: (dataUrl: string | null) => void;
   // Strategy slots (5)
   saveStrategySlot: (slot: number, name: string) => void;
@@ -392,7 +394,8 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // --- Placements ---
   const placePlayer = useCallback(
-    (playerId: string, x = 0.25, y = 0.5) => {
+    (playerId: string, x?: number, y = 0.5) => {
+      const targetX = x ?? (stateRef.current.sidesSwapped ? 0.72 : 0.28);
       const player = stateRef.current.players.find((p) => p.id === playerId);
       const existing = stateRef.current.placements.find(
         (pl) => pl.kind === 'player' && pl.refId === playerId,
@@ -400,16 +403,16 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (existing) {
         commit((prev) => ({
           ...prev,
-          placements: prev.placements.map((pl) => (pl.id === existing.id ? { ...pl, x, y } : pl)),
+          placements: prev.placements.map((pl) => (pl.id === existing.id ? { ...pl, x: targetX, y } : pl)),
         }));
-        return { ...existing, x, y };
+        return { ...existing, x: targetX, y };
       }
       const placed: PlacedUnit = {
         id: `pl-${crypto.randomUUID().slice(0, 8)}`,
         kind: 'player',
         refId: playerId,
         label: player?.name ?? 'Player',
-        x,
+        x: targetX,
         y,
       };
       commit((prev) => ({ ...prev, placements: [...prev.placements, placed] }));
@@ -419,7 +422,8 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const placeTeam = useCallback(
-    (teamId: string, x = 0.35, y = 0.5) => {
+    (teamId: string, x?: number, y = 0.5) => {
+      const targetX = x ?? (stateRef.current.sidesSwapped ? 0.66 : 0.34);
       const team = stateRef.current.teams.find((t) => t.id === teamId);
       const existing = stateRef.current.placements.find(
         (pl) => pl.kind === 'team' && pl.refId === teamId,
@@ -427,16 +431,16 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (existing) {
         commit((prev) => ({
           ...prev,
-          placements: prev.placements.map((pl) => (pl.id === existing.id ? { ...pl, x, y } : pl)),
+          placements: prev.placements.map((pl) => (pl.id === existing.id ? { ...pl, x: targetX, y } : pl)),
         }));
-        return { ...existing, x, y };
+        return { ...existing, x: targetX, y };
       }
       const placed: PlacedUnit = {
         id: `pl-${crypto.randomUUID().slice(0, 8)}`,
         kind: 'team',
         refId: teamId,
         label: team?.name ?? 'Team',
-        x,
+        x: targetX,
         y,
         shape: 'triangle',
       };
@@ -458,7 +462,8 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const quickPopulateEnemies = useCallback(() => {
     let added = 0;
     commit((prev) => {
-      const missing = QUICK_POPULATE_ENEMIES.filter(
+      const presets = getQuickPopulateEnemies(prev.sidesSwapped);
+      const missing = presets.filter(
         (preset) => !prev.placements.some((pl) => pl.kind === 'enemy_group' && pl.refId === preset.refId),
       );
       added = missing.length;
@@ -693,22 +698,55 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const moveObjectivePoint = useCallback(
     (key: 'blueTree' | 'redTree' | 'blueGoose' | 'redGoose', p: Point, commitHistory = true) => {
-      const nextPoint: Point =
-        key === 'blueGoose'
-          ? clampGoosePosition('blue', p)
-          : key === 'redGoose'
-            ? clampGoosePosition('red', p)
-            : { x: Math.max(0.03, Math.min(0.97, p.x)), y: Math.max(0.03, Math.min(0.97, p.y)) };
       commit(
-        (prev) => ({
-          ...prev,
-          objectives: { ...prev.objectives, [key]: nextPoint },
-        }),
+        (prev) => {
+          const nextPoint: Point =
+            key === 'blueGoose'
+              ? clampGoosePosition('blue', p, prev.sidesSwapped)
+              : key === 'redGoose'
+                ? clampGoosePosition('red', p, prev.sidesSwapped)
+                : { x: Math.max(0.03, Math.min(0.97, p.x)), y: Math.max(0.03, Math.min(0.97, p.y)) };
+          return {
+            ...prev,
+            objectives: { ...prev.objectives, [key]: nextPoint },
+          };
+        },
         commitHistory,
       );
     },
     [commit],
   );
+
+  const switchSides = useCallback(() => {
+    let nextSwapped = false;
+    const mirrorX = (x: number) => Number((1 - x).toFixed(4));
+    commit((prev) => {
+      nextSwapped = !prev.sidesSwapped;
+      const o = prev.objectives;
+      return {
+        ...prev,
+        sidesSwapped: nextSwapped,
+        placements: prev.placements.map((pl) => ({ ...pl, x: mirrorX(pl.x) })),
+        markers: prev.markers.map((m) => ({ ...m, x: mirrorX(m.x) })),
+        strokes: prev.strokes.map((s) => ({
+          ...s,
+          points: s.points.map((pt) => ({ x: mirrorX(pt.x), y: pt.y })),
+        })),
+        objectives: {
+          ...o,
+          blueTree: { x: mirrorX(o.blueTree.x), y: o.blueTree.y },
+          redTree: { x: mirrorX(o.redTree.x), y: o.redTree.y },
+          blueGoose: clampGoosePosition('blue', { x: mirrorX(o.blueGoose.x), y: o.blueGoose.y }, nextSwapped),
+          redGoose: clampGoosePosition('red', { x: mirrorX(o.redGoose.x), y: o.redGoose.y }, nextSwapped),
+        },
+      };
+    });
+    showToast(
+      nextSwapped
+        ? 'Switched sides: Red (West) ↔ Blue (East)'
+        : 'Switched sides: Blue (West) ↔ Red (East)',
+    );
+  }, [commit, showToast]);
 
   const setGvgPhase = useCallback(
     (phase: GvgPhase) => {
@@ -840,6 +878,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       moveObjectivePoint,
       setGvgPhase,
       setMapPreset,
+      switchSides,
       setCustomMap,
       saveStrategySlot,
       loadStrategySlot,
@@ -891,6 +930,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       moveObjectivePoint,
       setGvgPhase,
       setMapPreset,
+      switchSides,
       setCustomMap,
       saveStrategySlot,
       loadStrategySlot,

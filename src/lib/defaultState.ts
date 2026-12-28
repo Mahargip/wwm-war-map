@@ -81,12 +81,13 @@ export const JUNGLE_MOB_POINTS: { id: string; side: 'west' | 'east'; x: number; 
   { id: 'je-4', side: 'east', x: 0.634, y: 0.572 },
 ];
 
-// West (Blue) / East (Red) base courtyard bounding boxes for Geese
-export const BLUE_BASE_BOUNDS = { minX: 0.14, maxX: 0.24, minY: 0.42, maxY: 0.58 };
-export const RED_BASE_BOUNDS = { minX: 0.76, maxX: 0.86, minY: 0.42, maxY: 0.58 };
+// West / East base courtyard bounding boxes for Geese
+export const WEST_BASE_BOUNDS = { minX: 0.14, maxX: 0.24, minY: 0.42, maxY: 0.58 };
+export const EAST_BASE_BOUNDS = { minX: 0.76, maxX: 0.86, minY: 0.42, maxY: 0.58 };
 
-export function clampGoosePosition(side: 'blue' | 'red', p: Point): Point {
-  const b = side === 'blue' ? BLUE_BASE_BOUNDS : RED_BASE_BOUNDS;
+export function clampGoosePosition(side: 'blue' | 'red', p: Point, sidesSwapped = false): Point {
+  const useWest = sidesSwapped ? side === 'red' : side === 'blue';
+  const b = useWest ? WEST_BASE_BOUNDS : EAST_BASE_BOUNDS;
   return {
     x: Math.max(b.minX, Math.min(b.maxX, p.x)),
     y: Math.max(b.minY, Math.min(b.maxY, p.y)),
@@ -101,6 +102,14 @@ export const QUICK_POPULATE_ENEMIES: { refId: string; label: string; x: number; 
   { refId: 'enemy-q5', label: 'Enemy 5', x: 0.545, y: 0.645 },
   { refId: 'enemy-q6', label: 'Enemy 6', x: 0.745, y: 0.5 },
 ];
+
+export function getQuickPopulateEnemies(sidesSwapped: boolean): { refId: string; label: string; x: number; y: number }[] {
+  if (!sidesSwapped) return QUICK_POPULATE_ENEMIES;
+  return QUICK_POPULATE_ENEMIES.map((e) => ({
+    ...e,
+    x: Number((1 - e.x).toFixed(3)),
+  }));
+}
 
 export function createEnemyMembers(): { id: string; role: 'dps' | 'healer' }[] {
   return [
@@ -211,6 +220,7 @@ export function createDefaultSnapshot(): BoardSnapshot {
       redTree: { x: 0.835, y: 0.498 },
     },
     mapPreset: 'war-council',
+    sidesSwapped: false,
     customMapDataUrl: null,
     gvgPhase: 0,
   };
@@ -226,6 +236,7 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
     ...fallback,
     ...raw,
     mapPreset: preset,
+    sidesSwapped: Boolean(raw.sidesSwapped),
     objectives: {
       ...fallback.objectives,
       ...(raw.objectives ?? {}),

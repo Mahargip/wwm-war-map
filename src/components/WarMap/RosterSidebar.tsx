@@ -269,7 +269,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                         type="button"
                         className={`btn btn-sm ${isPlaced ? 'btn-active' : ''}`}
                         style={{ padding: '2px 5px' }}
-                        onClick={() => placeTeam(team.id, 0.36, 0.5)}
+                        onClick={() => placeTeam(team.id)}
                         title={`Place ${team.name} on map`}
                       >
                         <MapPin size={11} />
@@ -318,7 +318,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                               type="button"
                               className={`btn btn-sm ${isPl ? 'btn-active' : ''}`}
                               style={{ padding: '2px 5px' }}
-                              onClick={() => placePlayer(player.id, 0.28, 0.5)}
+                              onClick={() => placePlayer(player.id)}
                               title={`Place ${player.name} on map`}
                             >
                               <MapPin size={10} />
@@ -371,7 +371,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                           type="button"
                           className="btn btn-sm"
                           style={{ padding: '2px 5px' }}
-                          onClick={() => placePlayer(player.id, 0.28, 0.5)}
+                          onClick={() => placePlayer(player.id)}
                           title="Place on map"
                         >
                           <MapPin size={10} />
@@ -412,7 +412,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                   type="button"
                   className="btn btn-sm"
                   style={{ padding: '2px 5px' }}
-                  onClick={() => placePlayer(player.id, 0.28, 0.5)}
+                  onClick={() => placePlayer(player.id)}
                   title="Place on map"
                 >
                   <MapPin size={10} />

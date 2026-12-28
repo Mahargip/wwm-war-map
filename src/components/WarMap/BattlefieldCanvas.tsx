@@ -308,13 +308,15 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
       ctx.drawImage(imgRef.current, mr.x, mr.y, mr.w, mr.h);
       ctx.filter = 'none';
       if (useDarkGrade) {
-        // Subtle slate vignette + West sapphire / East crimson courtyard glow
+        // Subtle slate vignette + West / East courtyard glows respecting sidesSwapped
+        const westColor = state.sidesSwapped ? 'rgba(220, 68, 68, ' : 'rgba(66, 146, 255, ';
+        const eastColor = state.sidesSwapped ? 'rgba(66, 146, 255, ' : 'rgba(220, 68, 68, ';
         const westGlow = ctx.createRadialGradient(
           px(0.18), py(0.5), 4,
           px(0.18), py(0.5), mr.w * 0.16,
         );
-        westGlow.addColorStop(0, 'rgba(66, 146, 255, 0.22)');
-        westGlow.addColorStop(1, 'rgba(66, 146, 255, 0)');
+        westGlow.addColorStop(0, `${westColor}0.22)`);
+        westGlow.addColorStop(1, `${westColor}0)`);
         ctx.fillStyle = westGlow;
         ctx.fillRect(mr.x, mr.y, mr.w, mr.h);
 
@@ -322,8 +324,8 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
           px(0.82), py(0.5), 4,
           px(0.82), py(0.5), mr.w * 0.16,
         );
-        eastGlow.addColorStop(0, 'rgba(220, 68, 68, 0.22)');
-        eastGlow.addColorStop(1, 'rgba(220, 68, 68, 0)');
+        eastGlow.addColorStop(0, `${eastColor}0.22)`);
+        eastGlow.addColorStop(1, `${eastColor}0)`);
         ctx.fillStyle = eastGlow;
         ctx.fillRect(mr.x, mr.y, mr.w, mr.h);
 
@@ -350,7 +352,15 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
     // --- Battlefield Objectives (Vector SVG icons) ---
     const { objectives } = state;
 
-    const drawObjIcon = (key: MapIconKey, nx: number, ny: number, basePx: number, fallbackColor: string, fallbackText: string) => {
+    const drawObjIcon = (
+      key: MapIconKey,
+      nx: number,
+      ny: number,
+      basePx: number,
+      fallbackColor: string,
+      fallbackText: string,
+      flipX = false,
+    ) => {
       const ix = px(nx);
       const iy = py(ny);
       const iconSize = Math.max(20, basePx * scale);
@@ -359,6 +369,11 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
       ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
       ctx.shadowBlur = 7;
       ctx.shadowOffsetY = 2;
+      if (flipX) {
+        ctx.translate(ix, iy);
+        ctx.scale(-1, 1);
+        ctx.translate(-ix, -iy);
+      }
       if (iconImg) {
         ctx.drawImage(iconImg, ix - iconSize / 2, iy - iconSize / 2, iconSize, iconSize);
       } else {
@@ -389,12 +404,13 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
 
     if (objectives.towers) {
       for (const t of TOWER_POINTS) {
+        const effectiveSide = state.sidesSwapped ? (t.side === 'blue' ? 'red' : 'blue') : t.side;
         drawObjIcon(
-          t.side === 'blue' ? 'tower_blue' : 'tower_red',
+          effectiveSide === 'blue' ? 'tower_blue' : 'tower_red',
           t.x,
           t.y,
           44,
-          t.side === 'blue' ? '#2d76d2' : '#c93636',
+          effectiveSide === 'blue' ? '#2d76d2' : '#c93636',
           'T',
         );
       }
@@ -412,8 +428,10 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
     }
 
     if (objectives.geese) {
-      drawObjIcon('goose_blue', objectives.blueGoose.x, objectives.blueGoose.y, 50, '#2f79d4', 'G');
-      drawObjIcon('goose_red', objectives.redGoose.x, objectives.redGoose.y, 50, '#cb3737', 'G');
+      // goose_blue natively faces right (East); goose_red natively faces left (West).
+      // Flip horizontally whenever a goose sits on the opposite half so both always face inward.
+      drawObjIcon('goose_blue', objectives.blueGoose.x, objectives.blueGoose.y, 50, '#2f79d4', 'G', objectives.blueGoose.x >= 0.5);
+      drawObjIcon('goose_red', objectives.redGoose.x, objectives.redGoose.y, 50, '#cb3737', 'G', objectives.redGoose.x < 0.5);
     }
 
     // --- Freehand Strokes & Arrows ---
@@ -609,10 +627,19 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
           ctx.strokeStyle = m.role === 'healer' ? '#92f5bf' : '#ffb0b0';
           ctx.stroke();
         });
+        const eLabel = `${pl.label} (${members.length})`;
         ctx.font = `600 ${Math.max(8, 10 * scale)}px Inter, sans-serif`;
-        ctx.fillStyle = '#ffb4ab';
+        const elw = ctx.measureText(eLabel).width + 10;
+        const ely = cy + formR * 1.38;
+        ctx.fillStyle = 'rgba(26, 12, 12, 0.9)';
+        ctx.fillRect(cx - elw / 2, ely, elw, 15);
+        ctx.strokeStyle = isSel ? '#ffcf70' : 'rgba(255, 118, 118, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx - elw / 2, ely, elw, 15);
+        ctx.fillStyle = '#ffd5d0';
         ctx.textAlign = 'center';
-        ctx.fillText(`${pl.label} (${members.length})`, cx, cy + formR * 1.38 + 8);
+        ctx.textBaseline = 'middle';
+        ctx.fillText(eLabel, cx, ely + 7.5);
         ctx.restore();
       }
     }

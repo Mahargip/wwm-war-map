@@ -98,6 +98,7 @@ export interface BoardSnapshot {
   strokes: DrawingStroke[];
   objectives: ObjectiveLayers;
   mapPreset: MapPreset;
+  sidesSwapped: boolean;
   customMapDataUrl: string | null;
   gvgPhase: GvgPhase;
 }

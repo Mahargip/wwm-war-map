@@ -477,7 +477,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
                           type="button"
                           className="btn btn-sm"
                           onClick={() => {
-                            placePlayer(p.id, 0.3, 0.5);
+                            placePlayer(p.id);
                             showToast(`Placed ${p.name || 'player'} on War Map.`);
                             onGoToMap();
                           }}

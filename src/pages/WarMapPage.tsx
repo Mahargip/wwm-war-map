@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   Bookmark,
   HelpCircle,
   Image as ImageIcon,
@@ -36,6 +37,7 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
     removeMarker,
     removeStroke,
     setMapPreset,
+    switchSides,
     setCustomMap,
     saveStrategySlot,
     loadStrategySlot,
@@ -179,6 +181,22 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
               );
             })}
           </div>
+
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={switchSides}
+            title="Switch Blue & Red sides (mirrors units, markers, and drawings)"
+          >
+            <ArrowLeftRight size={13} />
+            <span style={{ color: state.sidesSwapped ? '#ff7c7c' : '#78b8ff', fontWeight: 600 }}>
+              {state.sidesSwapped ? 'Red' : 'Blue'}
+            </span>
+            <span style={{ color: 'var(--text-dim)' }}>⇄</span>
+            <span style={{ color: state.sidesSwapped ? '#78b8ff' : '#ff7c7c', fontWeight: 600 }}>
+              {state.sidesSwapped ? 'Blue' : 'Red'}
+            </span>
+          </button>
 
           <input
             ref={mapUploadRef}
