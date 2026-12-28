@@ -360,7 +360,7 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
     // --- Battlefield Objectives (Vector SVG icons) ---
     const { objectives } = state;
 
-    const drawObjIcon = (
+  const drawObjIcon = (
       key: MapIconKey,
       nx: number,
       ny: number,
@@ -368,6 +368,7 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
       fallbackColor: string,
       fallbackText: string,
       flipX = false,
+      objLabel?: string,
     ) => {
       const ix = px(nx);
       const iy = py(ny);
@@ -390,23 +391,80 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
         ctx.fillStyle = fallbackColor;
         ctx.fill();
         ctx.fillStyle = '#fff';
-        ctx.font = `700 ${Math.max(8, 10 * scale)}px Inter, sans-serif`;
+        ctx.font = `700 ${Math.max(8, 10 * scale)}px Public Sans, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(fallbackText, ix, iy);
       }
       ctx.restore();
+      if (objectives.showLabels && objLabel) {
+        const lSize = Math.max(8, Math.min(13, state.labelStyle.fontSize * 0.9 * scale));
+        ctx.save();
+        ctx.font = `600 ${lSize}px Public Sans, sans-serif`;
+        const lw = ctx.measureText(objLabel).width + 8;
+        const lh = lSize + 5;
+        const ly = iy + iconSize * 0.42;
+        ctx.fillStyle = 'rgba(14, 14, 18, 0.86)';
+        ctx.fillRect(ix - lw / 2, ly, lw, lh);
+        ctx.fillStyle = '#e6e8ef';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(objLabel, ix, ly + lh / 2 + 0.5);
+        ctx.restore();
+      }
+    };
+
+    const hexToRgba = (hex: string, alphaPct: number): string => {
+      const clean = hex.replace('#', '');
+      const r = parseInt(clean.slice(0, 2), 16) || 17;
+      const g = parseInt(clean.slice(2, 4), 16) || 17;
+      const b = parseInt(clean.slice(4, 6), 16) || 20;
+      return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alphaPct / 100))})`;
+    };
+
+    const drawPillLabel = (
+      cx: number,
+      topY: number,
+      text: string,
+      borderColor?: string,
+    ) => {
+      const ls = state.labelStyle;
+      const fSize = Math.max(8, ls.fontSize * scale);
+      const padX = Math.max(6, fSize * 0.65);
+      const boxH = fSize + 6;
+      ctx.save();
+      ctx.font = `${ls.bold ? 600 : 400} ${fSize}px Public Sans, sans-serif`;
+      const tw = ctx.measureText(text).width + padX * 2;
+      if (ls.bgOpacity > 0) {
+        ctx.fillStyle = hexToRgba(ls.bgColor, ls.bgOpacity);
+        ctx.fillRect(cx - tw / 2, topY, tw, boxH);
+        if (borderColor) {
+          ctx.strokeStyle = borderColor;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cx - tw / 2, topY, tw, boxH);
+        }
+      }
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (ls.bgOpacity < 25) {
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = `rgba(0, 0, 0, ${Math.min(0.85, ls.textOpacity / 100)})`;
+        ctx.strokeText(text, cx, topY + boxH / 2 + 0.5);
+      }
+      ctx.fillStyle = hexToRgba(ls.color, ls.textOpacity);
+      ctx.fillText(text, cx, topY + boxH / 2 + 0.5);
+      ctx.restore();
     };
 
     if (objectives.bosses) {
       for (const b of BOSS_POINTS) {
-        drawObjIcon('boss', b.x, b.y, 70, '#e8b838', 'BOSS');
+        drawObjIcon('boss', b.x, b.y, 70, '#e8b838', 'BOSS', false, b.label);
       }
     }
 
     if (objectives.outposts) {
       for (const o of OUTPOST_POINTS) {
-        drawObjIcon('outpost', o.x, o.y, 52, '#374151', 'OUT');
+        drawObjIcon('outpost', o.x, o.y, 52, '#374151', 'OUT', false, o.label);
       }
     }
 
@@ -419,27 +477,29 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
           t.y,
           44,
           effectiveSide === 'blue' ? '#2d76d2' : '#c93636',
-          'T',
+          'B',
+          false,
+          t.label,
         );
       }
     }
 
     if (objectives.jungleMobs) {
       for (const j of JUNGLE_MOB_POINTS) {
-        drawObjIcon('jungle_mob', j.x, j.y, 44, '#d8b73e', 'J');
+        drawObjIcon('jungle_mob', j.x, j.y, 44, '#d8b73e', 'M', false, 'Mobs');
       }
     }
 
     if (objectives.trees) {
-      drawObjIcon('tree_blue', objectives.blueTree.x, objectives.blueTree.y, 50, '#3280dc', 'T');
-      drawObjIcon('tree_red', objectives.redTree.x, objectives.redTree.y, 50, '#ce3b3b', 'T');
+      drawObjIcon('tree_blue', objectives.blueTree.x, objectives.blueTree.y, 50, '#3280dc', 'T', false, 'Blue Tree');
+      drawObjIcon('tree_red', objectives.redTree.x, objectives.redTree.y, 50, '#ce3b3b', 'T', false, 'Red Tree');
     }
 
     if (objectives.geese) {
       // goose_blue natively faces right (East); goose_red natively faces left (West).
       // Flip horizontally whenever a goose sits on the opposite half so both always face inward.
-      drawObjIcon('goose_blue', objectives.blueGoose.x, objectives.blueGoose.y, 50, '#2f79d4', 'G', objectives.blueGoose.x >= 0.5);
-      drawObjIcon('goose_red', objectives.redGoose.x, objectives.redGoose.y, 50, '#cb3737', 'G', objectives.redGoose.x < 0.5);
+      drawObjIcon('goose_blue', objectives.blueGoose.x, objectives.blueGoose.y, 50, '#2f79d4', 'G', objectives.blueGoose.x >= 0.5, 'Blue Goose');
+      drawObjIcon('goose_red', objectives.redGoose.x, objectives.redGoose.y, 50, '#cb3737', 'G', objectives.redGoose.x < 0.5, 'Red Goose');
     }
 
     // --- Freehand Strokes & Arrows ---
@@ -535,14 +595,8 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(role[0], cx, cy + 0.5);
-        // Label pill
-        ctx.font = `600 ${Math.max(9, 11 * scale)}px Inter, sans-serif`;
-        const text = player?.name ?? pl.label;
-        const tw = ctx.measureText(text).width + 8;
-        ctx.fillStyle = 'rgba(14, 16, 22, 0.88)';
-        ctx.fillRect(cx - tw / 2, cy + r + 3, tw, 15);
-        ctx.fillStyle = '#eef0f6';
-        ctx.fillText(text, cx, cy + r + 10.5);
+        // Label pill (styled by state.labelStyle)
+        drawPillLabel(cx, cy + r + 3, player?.name ?? pl.label);
         ctx.restore();
       } else if (pl.kind === 'team') {
         const team = state.teams.find((t) => t.id === pl.refId);
@@ -597,18 +651,8 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
           });
         }
 
-        // Team name pill
-        const label = team?.name ?? pl.label;
-        ctx.font = `600 ${Math.max(9, 11 * scale)}px Inter, sans-serif`;
-        const lw = ctx.measureText(label).width + 10;
-        const ly = cy + ringR + 4;
-        ctx.fillStyle = 'rgba(14, 16, 22, 0.9)';
-        ctx.fillRect(cx - lw / 2, ly, lw, 16);
-        ctx.strokeStyle = isSel ? '#ffcf70' : `${teamColor}99`;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(cx - lw / 2, ly, lw, 16);
-        ctx.fillStyle = '#f2f4f8';
-        ctx.fillText(label, cx, ly + 8.5);
+        // Team name pill (styled by state.labelStyle)
+        drawPillLabel(cx, cy + ringR + 4, team?.name ?? pl.label, isSel ? '#d9a441' : `${teamColor}99`);
         ctx.restore();
       } else if (pl.kind === 'enemy_group') {
         const members = pl.enemyMembers ?? [];
@@ -638,19 +682,12 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
           ctx.strokeStyle = m.role === 'healer' ? '#92f5bf' : '#ffb0b0';
           ctx.stroke();
         });
-        const eLabel = `${pl.label} (${members.length})`;
-        ctx.font = `600 ${Math.max(8, 10 * scale)}px Inter, sans-serif`;
-        const elw = ctx.measureText(eLabel).width + 10;
-        const ely = cy + formR * 1.38;
-        ctx.fillStyle = 'rgba(26, 12, 12, 0.9)';
-        ctx.fillRect(cx - elw / 2, ely, elw, 15);
-        ctx.strokeStyle = isSel ? '#ffcf70' : 'rgba(255, 118, 118, 0.55)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(cx - elw / 2, ely, elw, 15);
-        ctx.fillStyle = '#ffd5d0';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(eLabel, cx, ely + 7.5);
+        drawPillLabel(
+          cx,
+          cy + formR * 1.38,
+          `${pl.label} (${members.length})`,
+          isSel ? '#d9a441' : 'rgba(255, 118, 118, 0.55)',
+        );
         ctx.restore();
       }
     }

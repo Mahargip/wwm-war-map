@@ -84,10 +84,20 @@ export interface ObjectiveLayers {
   jungleMobs: boolean;
   trees: boolean;
   geese: boolean;
+  showLabels: boolean;
   blueTree: Point;
   redTree: Point;
   blueGoose: Point;
   redGoose: Point;
+}
+
+export interface LabelStyle {
+  fontSize: number;
+  color: string;
+  bgColor: string;
+  bgOpacity: number;
+  textOpacity: number;
+  bold: boolean;
 }
 
 export interface CustomPathway {
@@ -121,6 +131,7 @@ export interface BoardSnapshot {
   sidesSwapped: boolean;
   customMapDataUrl: string | null;
   gvgPhase: GvgPhase;
+  labelStyle: LabelStyle;
   customPathways: CustomPathway[];
   customWeapons: string[];
   guides: GuidePost[];

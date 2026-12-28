@@ -72,6 +72,8 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
     clearDrawings,
     clearPlacements,
     toggleObjectiveLayer,
+    updateLabelStyle,
+    resetLabelStyle,
     setGvgPhase,
   } = useBoard();
 
@@ -400,7 +402,7 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
           </section>
         )}
 
-        {/* Display Toggles */}
+        {/* Display Toggles & Label Text Style */}
         <section className="dock-section">
           <div className="dock-section-title">Display</div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
@@ -411,6 +413,84 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
             <input type="checkbox" checked={showHoverCards} onChange={(e) => setShowHoverCards(e.target.checked)} />
             Player hover cards
           </label>
+
+          <details style={{ marginTop: 4 }}>
+            <summary style={{ fontSize: 12, fontWeight: 500, color: 'var(--text)', cursor: 'pointer', padding: '4px 0' }}>
+              Label text style (IGN / Team)
+            </summary>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6 }}>
+              <label style={{ fontSize: 11, color: 'var(--muted)' }}>
+                Font size: <span className="num" style={{ color: 'var(--text)' }}>{state.labelStyle.fontSize}px</span>
+                <input
+                  type="range"
+                  min={8}
+                  max={22}
+                  value={state.labelStyle.fontSize}
+                  onChange={(e) => updateLabelStyle({ fontSize: Number(e.target.value) })}
+                  style={{ width: '100%', marginTop: 3 }}
+                />
+              </label>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--muted)' }}>
+                  Text
+                  <input
+                    type="color"
+                    value={state.labelStyle.color}
+                    onChange={(e) => updateLabelStyle({ color: e.target.value })}
+                    style={{ width: 26, height: 20, padding: 0, border: '1px solid var(--control)', borderRadius: 4, background: 'transparent' }}
+                  />
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--muted)' }}>
+                  Background
+                  <input
+                    type="color"
+                    value={state.labelStyle.bgColor}
+                    onChange={(e) => updateLabelStyle({ bgColor: e.target.value })}
+                    style={{ width: 26, height: 20, padding: 0, border: '1px solid var(--control)', borderRadius: 4, background: 'transparent' }}
+                  />
+                </label>
+              </div>
+
+              <label style={{ fontSize: 11, color: 'var(--muted)' }}>
+                Text opacity: <span className="num" style={{ color: 'var(--text)' }}>{state.labelStyle.textOpacity}%</span>
+                <input
+                  type="range"
+                  min={20}
+                  max={100}
+                  value={state.labelStyle.textOpacity}
+                  onChange={(e) => updateLabelStyle({ textOpacity: Number(e.target.value) })}
+                  style={{ width: '100%', marginTop: 3 }}
+                />
+              </label>
+
+              <label style={{ fontSize: 11, color: 'var(--muted)' }}>
+                Background opacity: <span className="num" style={{ color: 'var(--text)' }}>{state.labelStyle.bgOpacity}%</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={state.labelStyle.bgOpacity}
+                  onChange={(e) => updateLabelStyle({ bgOpacity: Number(e.target.value) })}
+                  style={{ width: '100%', marginTop: 3 }}
+                />
+              </label>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={state.labelStyle.bold}
+                    onChange={(e) => updateLabelStyle({ bold: e.target.checked })}
+                  />
+                  Bold text
+                </label>
+                <button type="button" className="btn btn-sm" onClick={resetLabelStyle}>
+                  Reset
+                </button>
+              </div>
+            </div>
+          </details>
         </section>
 
         {/* GvG Phase Overlay */}
@@ -445,9 +525,10 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
           <div className="dock-section-title">Battlefield Objectives</div>
           {(
             [
+              ['showLabels', 'Objective names'],
               ['bosses', 'Bosses (2 NW/SE)'],
               ['outposts', 'Outposts (2 NE/SW)'],
-              ['towers', 'Towers (6)'],
+              ['towers', 'Bulwark (6)'],
               ['jungleMobs', 'Jungle mobs (8)'],
               ['trees', 'Trees (draggable)'],
               ['geese', 'Geese (base-bound)'],

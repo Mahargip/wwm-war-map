@@ -1,4 +1,13 @@
-import type { BoardSnapshot, BoardState, GuidePost, MapPreset, MarkerMeta, PlacedUnit, Point, Role, Team } from '../types/board';
+import type { BoardSnapshot, BoardState, GuidePost, LabelStyle, MapPreset, MarkerMeta, PlacedUnit, Point, Role, Team } from '../types/board';
+
+export const DEFAULT_LABEL_STYLE: LabelStyle = {
+  fontSize: 11,
+  color: '#eef0f6',
+  bgColor: '#111114',
+  bgOpacity: 88,
+  textOpacity: 100,
+  bold: true,
+};
 
 export const MAP_WIDTH = 1430;
 export const MAP_HEIGHT = 1100;
@@ -62,12 +71,12 @@ export const OUTPOST_POINTS: { id: string; label: string; x: number; y: number }
 ];
 
 export const TOWER_POINTS: { id: string; side: 'blue' | 'red'; label: string; x: number; y: number }[] = [
-  { id: 'b-top', side: 'blue', label: 'Blue Top Tower', x: 0.388, y: 0.315 },
-  { id: 'b-mid', side: 'blue', label: 'Blue Mid Tower', x: 0.388, y: 0.498 },
-  { id: 'b-bot', side: 'blue', label: 'Blue Bot Tower', x: 0.388, y: 0.682 },
-  { id: 'r-top', side: 'red', label: 'Red Top Tower', x: 0.606, y: 0.315 },
-  { id: 'r-mid', side: 'red', label: 'Red Mid Tower', x: 0.606, y: 0.498 },
-  { id: 'r-bot', side: 'red', label: 'Red Bot Tower', x: 0.606, y: 0.682 },
+  { id: 'b-top', side: 'blue', label: 'Top Bulwark', x: 0.388, y: 0.315 },
+  { id: 'b-mid', side: 'blue', label: 'Mid Bulwark', x: 0.388, y: 0.498 },
+  { id: 'b-bot', side: 'blue', label: 'Bot Bulwark', x: 0.388, y: 0.682 },
+  { id: 'r-top', side: 'red', label: 'Top Bulwark', x: 0.606, y: 0.315 },
+  { id: 'r-mid', side: 'red', label: 'Mid Bulwark', x: 0.606, y: 0.498 },
+  { id: 'r-bot', side: 'red', label: 'Bot Bulwark', x: 0.606, y: 0.682 },
 ];
 
 export const JUNGLE_MOB_POINTS: { id: string; side: 'west' | 'east'; x: number; y: number }[] = [
@@ -263,6 +272,7 @@ export function createDefaultSnapshot(): BoardSnapshot {
       jungleMobs: true,
       trees: true,
       geese: true,
+      showLabels: false,
       blueTree: { x: 0.165, y: 0.498 },
       blueGoose: { x: 0.205, y: 0.498 },
       redGoose: { x: 0.795, y: 0.498 },
@@ -272,6 +282,7 @@ export function createDefaultSnapshot(): BoardSnapshot {
     sidesSwapped: false,
     customMapDataUrl: null,
     gvgPhase: 0,
+    labelStyle: { ...DEFAULT_LABEL_STYLE },
     customPathways: [],
     customWeapons: [],
     guides: createDefaultGuides(),
@@ -442,6 +453,31 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
       ? raw.gvgPhase
       : 0;
 
+  const rawLs = raw.labelStyle as Partial<LabelStyle> | undefined;
+  const labelStyle: LabelStyle = {
+    fontSize:
+      typeof rawLs?.fontSize === 'number' && Number.isFinite(rawLs.fontSize)
+        ? Math.max(8, Math.min(22, Math.round(rawLs.fontSize)))
+        : DEFAULT_LABEL_STYLE.fontSize,
+    color:
+      typeof rawLs?.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(rawLs.color)
+        ? rawLs.color
+        : DEFAULT_LABEL_STYLE.color,
+    bgColor:
+      typeof rawLs?.bgColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(rawLs.bgColor)
+        ? rawLs.bgColor
+        : DEFAULT_LABEL_STYLE.bgColor,
+    bgOpacity:
+      typeof rawLs?.bgOpacity === 'number' && Number.isFinite(rawLs.bgOpacity)
+        ? Math.max(0, Math.min(100, Math.round(rawLs.bgOpacity)))
+        : DEFAULT_LABEL_STYLE.bgOpacity,
+    textOpacity:
+      typeof rawLs?.textOpacity === 'number' && Number.isFinite(rawLs.textOpacity)
+        ? Math.max(20, Math.min(100, Math.round(rawLs.textOpacity)))
+        : DEFAULT_LABEL_STYLE.textOpacity,
+    bold: typeof rawLs?.bold === 'boolean' ? rawLs.bold : DEFAULT_LABEL_STYLE.bold,
+  };
+
   return {
     players,
     teams,
@@ -452,6 +488,7 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
     sidesSwapped: Boolean(raw.sidesSwapped),
     customMapDataUrl: sanitizeCustomMapDataUrl(raw.customMapDataUrl),
     gvgPhase,
+    labelStyle,
     customPathways,
     customWeapons,
     guides,
@@ -466,6 +503,7 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
       jungleMobs: rawObj.jungleMobs ?? true,
       trees: rawObj.trees ?? true,
       geese: rawObj.geese ?? true,
+      showLabels: Boolean(rawObj.showLabels),
       blueTree: sanitizePoint(rawObj.blueTree, fallback.objectives.blueTree),
       redTree: sanitizePoint(rawObj.redTree, fallback.objectives.redTree),
       blueGoose: sanitizePoint(rawObj.blueGoose, fallback.objectives.blueGoose),

@@ -9,6 +9,7 @@ import type {
   FormationShape,
   GuidePost,
   GvgPhase,
+  LabelStyle,
   MapPreset,
   MarkerType,
   ObjectiveLayers,
@@ -22,6 +23,7 @@ import type {
   Team,
 } from '../types/board';
 import {
+  DEFAULT_LABEL_STYLE,
   TEAM_COLORS,
   clampGoosePosition,
   createDefaultBoardState,
@@ -46,6 +48,7 @@ function extractSnapshot(state: BoardState): BoardSnapshot {
     sidesSwapped: state.sidesSwapped,
     customMapDataUrl: state.customMapDataUrl,
     gvgPhase: state.gvgPhase,
+    labelStyle: state.labelStyle,
     customPathways: state.customPathways,
     customWeapons: state.customWeapons,
     guides: state.guides,
@@ -129,7 +132,9 @@ export interface BoardContextValue {
   removeStroke: (id: string) => void;
   clearDrawings: () => void;
   // Objectives / Phase / Custom Map
-  toggleObjectiveLayer: (key: 'bosses' | 'outposts' | 'towers' | 'jungleMobs' | 'trees' | 'geese') => void;
+  toggleObjectiveLayer: (key: 'bosses' | 'outposts' | 'towers' | 'jungleMobs' | 'trees' | 'geese' | 'showLabels') => void;
+  updateLabelStyle: (patch: Partial<LabelStyle>) => void;
+  resetLabelStyle: () => void;
   moveObjectivePoint: (key: 'blueTree' | 'redTree' | 'blueGoose' | 'redGoose', p: Point, commitHistory?: boolean) => void;
   setGvgPhase: (phase: GvgPhase) => void;
   setMapPreset: (preset: MapPreset) => void;
@@ -927,7 +932,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // --- Objectives / Phase / Map ---
   const toggleObjectiveLayer = useCallback(
-    (key: 'bosses' | 'outposts' | 'towers' | 'jungleMobs' | 'trees' | 'geese') => {
+    (key: 'bosses' | 'outposts' | 'towers' | 'jungleMobs' | 'trees' | 'geese' | 'showLabels') => {
       commit((prev) => ({
         ...prev,
         objectives: { ...prev.objectives, [key]: !prev.objectives[key] } as ObjectiveLayers,
@@ -935,6 +940,32 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     },
     [commit],
   );
+
+  const updateLabelStyle = useCallback(
+    (patch: Partial<LabelStyle>) => {
+      commit(
+        (prev) => ({
+          ...prev,
+          labelStyle: { ...prev.labelStyle, ...patch },
+        }),
+        true,
+        { area: 'War Map', action: 'Updated map label text style' },
+      );
+    },
+    [commit],
+  );
+
+  const resetLabelStyle = useCallback(() => {
+    commit(
+      (prev) => ({
+        ...prev,
+        labelStyle: { ...DEFAULT_LABEL_STYLE },
+      }),
+      true,
+      { area: 'War Map', action: 'Reset map label text style' },
+    );
+    showToast('Reset label style to default.');
+  }, [commit, showToast]);
 
   const moveObjectivePoint = useCallback(
     (key: 'blueTree' | 'redTree' | 'blueGoose' | 'redGoose', p: Point, commitHistory = true) => {
@@ -1270,6 +1301,8 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       removeStroke,
       clearDrawings,
       toggleObjectiveLayer,
+      updateLabelStyle,
+      resetLabelStyle,
       moveObjectivePoint,
       setGvgPhase,
       setMapPreset,
@@ -1335,6 +1368,8 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       removeStroke,
       clearDrawings,
       toggleObjectiveLayer,
+      updateLabelStyle,
+      resetLabelStyle,
       moveObjectivePoint,
       setGvgPhase,
       setMapPreset,
