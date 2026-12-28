@@ -100,7 +100,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ onClose }) => {
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
             <label style={{ display: 'block', marginBottom: 4, color: 'var(--text-muted)', fontSize: 11 }}>
-              Supabase Project URL
+              Supabase Project URL (from Project Settings → Data API, e.g. https://xxxx.supabase.co)
             </label>
             <input
               className="input"
@@ -111,11 +111,11 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ onClose }) => {
           </div>
           <div>
             <label style={{ display: 'block', marginBottom: 4, color: 'var(--text-muted)', fontSize: 11 }}>
-              Supabase Anon Public Key
+              Supabase Publishable Key (or Legacy Anon Key)
             </label>
             <input
               className="input"
-              placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+              placeholder="sb_publishable_... or eyJhbGciOi..."
               value={anonKey}
               onChange={(e) => setAnonKey(e.target.value)}
             />

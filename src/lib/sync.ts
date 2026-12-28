@@ -4,6 +4,31 @@ import type { BoardState, CloudConfig, SyncStatus } from '../types/board';
 const CLOUD_CONFIG_KEY = 'wwmops_cloud_config';
 const LOCAL_BOARD_PREFIX = 'wwmops_board_';
 
+function stripQuotes(value: string): string {
+  return value.trim().replace(/^['"]+|['"]+$/g, '').trim();
+}
+
+export function normalizeSupabaseUrl(raw: string): string {
+  const clean = stripQuotes(raw);
+  if (!clean) return '';
+  if (/^[a-z0-9]{15,30}$/i.test(clean)) {
+    return `https://${clean}.supabase.co`;
+  }
+  const withProtocol = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+  try {
+    const parsed = new URL(withProtocol);
+    if (parsed.hostname.endsWith('supabase.com')) {
+      const match = parsed.pathname.match(/\/dashboard\/project\/([a-z0-9-]+)/i);
+      if (match?.[1]) {
+        return `https://${match[1]}.supabase.co`;
+      }
+    }
+    return parsed.origin;
+  } catch {
+    return clean.replace(/\/+$/, '');
+  }
+}
+
 export function getCloudConfig(): CloudConfig | null {
   try {
     const saved = localStorage.getItem(CLOUD_CONFIG_KEY);
@@ -11,8 +36,8 @@ export function getCloudConfig(): CloudConfig | null {
       const parsed = JSON.parse(saved) as Partial<CloudConfig>;
       if (parsed.supabaseUrl && parsed.supabaseAnonKey) {
         return {
-          supabaseUrl: parsed.supabaseUrl.trim().replace(/\/+$/, ''),
-          supabaseAnonKey: parsed.supabaseAnonKey.trim(),
+          supabaseUrl: normalizeSupabaseUrl(parsed.supabaseUrl),
+          supabaseAnonKey: stripQuotes(parsed.supabaseAnonKey),
         };
       }
     }
@@ -23,8 +48,8 @@ export function getCloudConfig(): CloudConfig | null {
   const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
   if (envUrl && envKey) {
     return {
-      supabaseUrl: envUrl.trim().replace(/\/+$/, ''),
-      supabaseAnonKey: envKey.trim(),
+      supabaseUrl: normalizeSupabaseUrl(envUrl),
+      supabaseAnonKey: stripQuotes(envKey),
     };
   }
   return null;
@@ -38,8 +63,8 @@ export function saveCloudConfig(config: CloudConfig | null): void {
   localStorage.setItem(
     CLOUD_CONFIG_KEY,
     JSON.stringify({
-      supabaseUrl: config.supabaseUrl.trim().replace(/\/+$/, ''),
-      supabaseAnonKey: config.supabaseAnonKey.trim(),
+      supabaseUrl: normalizeSupabaseUrl(config.supabaseUrl),
+      supabaseAnonKey: stripQuotes(config.supabaseAnonKey),
     }),
   );
 }
