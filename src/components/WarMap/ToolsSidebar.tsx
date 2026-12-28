@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useBoard } from '../../context/BoardContext';
 import { MARKER_CATALOG } from '../../lib/defaultState';
+import { getMarkerSvgDataUrl } from '../../lib/mapIcons';
 import type { FormationShape, GvgPhase, MarkerType, SelectionState, ToolMode } from '../../types/board';
 
 const PHASES: GvgPhase[] = [0, 5, 10, 15, 20, 25];
@@ -204,41 +205,45 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
             <span style={{ fontWeight: 400, color: 'var(--text-dim)', textTransform: 'none' }}>click or drag</span>
           </div>
           <div className="marker-grid">
-            {MARKER_CATALOG.map((m) => (
-              <button
-                key={m.type}
-                type="button"
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData('application/x-wwm-marker', m.type);
-                }}
-                className={`marker-btn ${tool === 'marker' && activeMarker === m.type ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveMarker(m.type);
-                  setTool('marker');
-                }}
-                title={m.label}
-              >
-                <span
-                  style={{
-                    width: 18,
-                    height: 18,
-                    borderRadius: '50%',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 9,
-                    fontWeight: 700,
-                    background: m.bg,
-                    color: m.color,
-                    border: `1px solid ${m.color}`,
+            {MARKER_CATALOG.map((m) => {
+              const svgUrl = getMarkerSvgDataUrl(m.type);
+              return (
+                <button
+                  key={m.type}
+                  type="button"
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('application/x-wwm-marker', m.type);
                   }}
+                  className={`marker-btn ${tool === 'marker' && activeMarker === m.type ? 'active' : ''}`}
+                  onClick={() => {
+                    setActiveMarker(m.type);
+                    setTool('marker');
+                  }}
+                  title={m.label}
                 >
-                  {m.shortLabel.slice(0, 2)}
-                </span>
-                <span style={{ lineHeight: 1.1 }}>{m.label.replace('Enemy ', 'E. ')}</span>
-              </button>
-            ))}
+                  <span
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: '50%',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      background: m.bg,
+                      border: `1px solid ${m.color}`,
+                    }}
+                  >
+                    {svgUrl ? (
+                      <img src={svgUrl} alt="" width={15} height={15} draggable={false} />
+                    ) : (
+                      <span style={{ fontSize: 9, fontWeight: 700, color: m.color }}>{m.shortLabel.slice(0, 2)}</span>
+                    )}
+                  </span>
+                  <span style={{ lineHeight: 1.1 }}>{m.label.replace('Enemy ', 'E. ')}</span>
+                </button>
+              );
+            })}
           </div>
         </section>
 

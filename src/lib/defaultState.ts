@@ -4,6 +4,7 @@ export const MAP_WIDTH = 1430;
 export const MAP_HEIGHT = 1100;
 
 export const MAP_PRESETS: { id: MapPreset; label: string; src: string }[] = [
+  { id: 'war-council', label: 'War Council', src: '/art/arena-council.jpg' },
   { id: 'arena-dark', label: 'Arena (Dark)', src: '/art/arena-classic.jpg' },
   { id: 'arena-classic', label: 'Arena (Classic)', src: '/art/arena-classic.jpg' },
 ];
@@ -49,40 +50,40 @@ export const MARKER_CATALOG: MarkerMeta[] = [
 
 export const MARKER_MAP = new Map<string, MarkerMeta>(MARKER_CATALOG.map((m) => [m.type, m]));
 
-// Calibrated static objective positions (normalized 0..1) matching the WWM GvG Fortress-City Arena
+// Calibrated static objective positions (normalized 0..1) matching WWMOps (Blue = West, Red = East)
 export const BOSS_POINTS: { id: string; label: string; x: number; y: number }[] = [
-  { id: 'boss-north', label: 'North Boss', x: 0.42, y: 0.128 },
-  { id: 'boss-south', label: 'South Boss', x: 0.576, y: 0.873 },
+  { id: 'boss-north', label: 'North Boss', x: 0.422, y: 0.122 },
+  { id: 'boss-south', label: 'South Boss', x: 0.576, y: 0.878 },
 ];
 
 export const OUTPOST_POINTS: { id: string; label: string; x: number; y: number }[] = [
-  { id: 'outpost-north', label: 'North Outpost', x: 0.576, y: 0.128 },
-  { id: 'outpost-south', label: 'South Outpost', x: 0.424, y: 0.873 },
+  { id: 'outpost-north', label: 'North Outpost', x: 0.576, y: 0.122 },
+  { id: 'outpost-south', label: 'South Outpost', x: 0.424, y: 0.878 },
 ];
 
 export const TOWER_POINTS: { id: string; side: 'blue' | 'red'; label: string; x: number; y: number }[] = [
-  { id: 'r-top', side: 'red', label: 'Red Top Tower', x: 0.388, y: 0.335 },
-  { id: 'r-mid', side: 'red', label: 'Red Mid Tower', x: 0.388, y: 0.498 },
-  { id: 'r-bot', side: 'red', label: 'Red Bot Tower', x: 0.388, y: 0.672 },
-  { id: 'b-top', side: 'blue', label: 'Blue Top Tower', x: 0.606, y: 0.335 },
-  { id: 'b-mid', side: 'blue', label: 'Blue Mid Tower', x: 0.606, y: 0.498 },
-  { id: 'b-bot', side: 'blue', label: 'Blue Bot Tower', x: 0.606, y: 0.672 },
+  { id: 'b-top', side: 'blue', label: 'Blue Top Tower', x: 0.388, y: 0.315 },
+  { id: 'b-mid', side: 'blue', label: 'Blue Mid Tower', x: 0.388, y: 0.498 },
+  { id: 'b-bot', side: 'blue', label: 'Blue Bot Tower', x: 0.388, y: 0.682 },
+  { id: 'r-top', side: 'red', label: 'Red Top Tower', x: 0.606, y: 0.315 },
+  { id: 'r-mid', side: 'red', label: 'Red Mid Tower', x: 0.606, y: 0.498 },
+  { id: 'r-bot', side: 'red', label: 'Red Bot Tower', x: 0.606, y: 0.682 },
 ];
 
 export const JUNGLE_MOB_POINTS: { id: string; side: 'west' | 'east'; x: number; y: number }[] = [
   { id: 'jw-1', side: 'west', x: 0.362, y: 0.426 },
-  { id: 'jw-2', side: 'west', x: 0.438, y: 0.426 },
+  { id: 'jw-2', side: 'west', x: 0.44, y: 0.426 },
   { id: 'jw-3', side: 'west', x: 0.362, y: 0.572 },
-  { id: 'jw-4', side: 'west', x: 0.433, y: 0.61 },
-  { id: 'je-1', side: 'east', x: 0.562, y: 0.388 },
-  { id: 'je-2', side: 'east', x: 0.629, y: 0.426 },
-  { id: 'je-3', side: 'east', x: 0.556, y: 0.572 },
-  { id: 'je-4', side: 'east', x: 0.629, y: 0.572 },
+  { id: 'jw-4', side: 'west', x: 0.436, y: 0.612 },
+  { id: 'je-1', side: 'east', x: 0.562, y: 0.386 },
+  { id: 'je-2', side: 'east', x: 0.634, y: 0.426 },
+  { id: 'je-3', side: 'east', x: 0.558, y: 0.572 },
+  { id: 'je-4', side: 'east', x: 0.634, y: 0.572 },
 ];
 
-// West (Red) / East (Blue) base courtyard bounding boxes for Geese
-export const RED_BASE_BOUNDS = { minX: 0.14, maxX: 0.24, minY: 0.42, maxY: 0.58 };
-export const BLUE_BASE_BOUNDS = { minX: 0.76, maxX: 0.86, minY: 0.42, maxY: 0.58 };
+// West (Blue) / East (Red) base courtyard bounding boxes for Geese
+export const BLUE_BASE_BOUNDS = { minX: 0.14, maxX: 0.24, minY: 0.42, maxY: 0.58 };
+export const RED_BASE_BOUNDS = { minX: 0.76, maxX: 0.86, minY: 0.42, maxY: 0.58 };
 
 export function clampGoosePosition(side: 'blue' | 'red', p: Point): Point {
   const b = side === 'blue' ? BLUE_BASE_BOUNDS : RED_BASE_BOUNDS;
@@ -93,12 +94,12 @@ export function clampGoosePosition(side: 'blue' | 'red', p: Point): Point {
 }
 
 export const QUICK_POPULATE_ENEMIES: { refId: string; label: string; x: number; y: number }[] = [
-  { refId: 'enemy-q1', label: 'Enemy 1', x: 0.34, y: 0.3 },
-  { refId: 'enemy-q2', label: 'Enemy 2', x: 0.34, y: 0.5 },
-  { refId: 'enemy-q3', label: 'Enemy 3', x: 0.34, y: 0.7 },
-  { refId: 'enemy-q4', label: 'Enemy 4', x: 0.455, y: 0.355 },
-  { refId: 'enemy-q5', label: 'Enemy 5', x: 0.455, y: 0.645 },
-  { refId: 'enemy-q6', label: 'Enemy 6', x: 0.255, y: 0.5 },
+  { refId: 'enemy-q1', label: 'Enemy 1', x: 0.66, y: 0.3 },
+  { refId: 'enemy-q2', label: 'Enemy 2', x: 0.66, y: 0.5 },
+  { refId: 'enemy-q3', label: 'Enemy 3', x: 0.66, y: 0.7 },
+  { refId: 'enemy-q4', label: 'Enemy 4', x: 0.545, y: 0.355 },
+  { refId: 'enemy-q5', label: 'Enemy 5', x: 0.545, y: 0.645 },
+  { refId: 'enemy-q6', label: 'Enemy 6', x: 0.745, y: 0.5 },
 ];
 
 export function createEnemyMembers(): { id: string; role: 'dps' | 'healer' }[] {
@@ -189,27 +190,27 @@ export function createDefaultSnapshot(): BoardSnapshot {
       },
     ],
     placements: [
-      { id: 'pl-t1', kind: 'team', refId: 'team-1', label: 'Team 1 — Vanguard', x: 0.715, y: 0.5, shape: 'triangle' },
-      { id: 'pl-t2', kind: 'team', refId: 'team-2', label: 'Team 2 — Flank', x: 0.685, y: 0.275, shape: 'round' },
+      { id: 'pl-t1', kind: 'team', refId: 'team-1', label: 'Team 1 — Vanguard', x: 0.285, y: 0.5, shape: 'triangle' },
+      { id: 'pl-t2', kind: 'team', refId: 'team-2', label: 'Team 2 — Flank', x: 0.305, y: 0.275, shape: 'round' },
     ],
     markers: [
-      { id: 'mk-1', type: 'attack', x: 0.42, y: 0.19 },
+      { id: 'mk-1', type: 'attack', x: 0.422, y: 0.19 },
       { id: 'mk-2', type: 'note', x: 0.5, y: 0.74, text: 'Contest Mid Tower → rotate North Boss at 5m', collapsed: false },
     ],
     strokes: [],
     objectives: {
       bosses: true,
-      outposts: true,
+      outposts: false,
       towers: true,
       jungleMobs: true,
       trees: true,
       geese: true,
-      redTree: { x: 0.18, y: 0.5 },
-      redGoose: { x: 0.205, y: 0.5 },
-      blueTree: { x: 0.818, y: 0.5 },
-      blueGoose: { x: 0.79, y: 0.5 },
+      blueTree: { x: 0.165, y: 0.498 },
+      blueGoose: { x: 0.205, y: 0.498 },
+      redGoose: { x: 0.795, y: 0.498 },
+      redTree: { x: 0.835, y: 0.498 },
     },
-    mapPreset: 'arena-dark',
+    mapPreset: 'war-council',
     customMapDataUrl: null,
     gvgPhase: 0,
   };
@@ -218,7 +219,9 @@ export function createDefaultSnapshot(): BoardSnapshot {
 export function normalizeBoardState(raw: Partial<BoardState> | null | undefined, fallback: BoardState): BoardState {
   if (!raw || typeof raw !== 'object') return fallback;
   const preset: MapPreset =
-    raw.mapPreset === 'arena-classic' || raw.mapPreset === 'arena-dark' ? raw.mapPreset : 'arena-dark';
+    raw.mapPreset === 'war-council' || raw.mapPreset === 'arena-classic' || raw.mapPreset === 'arena-dark'
+      ? raw.mapPreset
+      : 'war-council';
   return {
     ...fallback,
     ...raw,
@@ -226,7 +229,7 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
     objectives: {
       ...fallback.objectives,
       ...(raw.objectives ?? {}),
-      outposts: raw.objectives?.outposts ?? true,
+      outposts: raw.objectives?.outposts ?? false,
     },
   };
 }

@@ -720,7 +720,13 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setMapPreset = useCallback(
     (preset: MapPreset) => {
       commit((prev) => ({ ...prev, mapPreset: preset, customMapDataUrl: null }));
-      showToast(preset === 'arena-classic' ? 'Switched to Arena (Classic).' : 'Switched to Arena (Dark).');
+      const label =
+        preset === 'war-council'
+          ? 'War Council'
+          : preset === 'arena-classic'
+            ? 'Arena (Classic)'
+            : 'Arena (Dark)';
+      showToast(`Switched to ${label}.`);
     },
     [commit, showToast],
   );

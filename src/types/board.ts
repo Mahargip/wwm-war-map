@@ -21,7 +21,7 @@ export type ToolMode = 'select' | 'freehand' | 'arrow' | 'marker';
 
 export type GvgPhase = 0 | 5 | 10 | 15 | 20 | 25;
 
-export type MapPreset = 'arena-dark' | 'arena-classic';
+export type MapPreset = 'war-council' | 'arena-dark' | 'arena-classic';
 
 export interface Point {
   x: number; // normalized 0..1

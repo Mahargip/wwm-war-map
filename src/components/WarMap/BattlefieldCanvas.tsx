@@ -13,6 +13,7 @@ import {
   getMapPresetSrc,
 } from '../../lib/defaultState';
 import { getPlayerPathway } from '../../lib/weapons';
+import { getMarkerIcon, getObjectiveIcon, loadAllCanvasIcons, type MapIconKey } from '../../lib/mapIcons';
 import type { FormationShape, MarkerType, Point, SelectionState, ToolMode } from '../../types/board';
 
 interface BattlefieldCanvasProps {
@@ -117,6 +118,11 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgSize, setImgSize] = useState<{ w: number; h: number }>({ w: MAP_WIDTH, h: MAP_HEIGHT });
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 900, h: 640 });
+  const [iconsReady, setIconsReady] = useState(0);
+
+  useEffect(() => {
+    loadAllCanvasIcons(() => setIconsReady((n) => n + 1));
+  }, []);
 
   // Active gesture state
   const dragRef = useRef<
@@ -290,8 +296,8 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
     const py = (ny: number) => mr.y + ny * mr.h;
     const scale = Math.min(mr.w / MAP_WIDTH, mr.h / MAP_HEIGHT);
 
-    // Draw battlefield image (apply dark wuxia grading when Arena (Dark) preset is active)
-    const useDarkGrade = !state.customMapDataUrl && state.mapPreset !== 'arena-classic';
+    // Draw battlefield image (apply dark wuxia grading only on Arena (Dark) preset)
+    const useDarkGrade = !state.customMapDataUrl && state.mapPreset === 'arena-dark';
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.65)';
     ctx.shadowBlur = 24;
@@ -302,13 +308,13 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
       ctx.drawImage(imgRef.current, mr.x, mr.y, mr.w, mr.h);
       ctx.filter = 'none';
       if (useDarkGrade) {
-        // Subtle slate vignette + West crimson / East sapphire courtyard glow
+        // Subtle slate vignette + West sapphire / East crimson courtyard glow
         const westGlow = ctx.createRadialGradient(
           px(0.18), py(0.5), 4,
           px(0.18), py(0.5), mr.w * 0.16,
         );
-        westGlow.addColorStop(0, 'rgba(220, 68, 68, 0.20)');
-        westGlow.addColorStop(1, 'rgba(220, 68, 68, 0)');
+        westGlow.addColorStop(0, 'rgba(66, 146, 255, 0.22)');
+        westGlow.addColorStop(1, 'rgba(66, 146, 255, 0)');
         ctx.fillStyle = westGlow;
         ctx.fillRect(mr.x, mr.y, mr.w, mr.h);
 
@@ -316,8 +322,8 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
           px(0.82), py(0.5), 4,
           px(0.82), py(0.5), mr.w * 0.16,
         );
-        eastGlow.addColorStop(0, 'rgba(66, 146, 255, 0.20)');
-        eastGlow.addColorStop(1, 'rgba(66, 146, 255, 0)');
+        eastGlow.addColorStop(0, 'rgba(220, 68, 68, 0.22)');
+        eastGlow.addColorStop(1, 'rgba(220, 68, 68, 0)');
         ctx.fillStyle = eastGlow;
         ctx.fillRect(mr.x, mr.y, mr.w, mr.h);
 
@@ -341,130 +347,73 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
     ctx.lineWidth = 1.5;
     ctx.strokeRect(mr.x, mr.y, mr.w, mr.h);
 
-    // --- Battlefield Objectives ---
+    // --- Battlefield Objectives (Vector SVG icons) ---
     const { objectives } = state;
+
+    const drawObjIcon = (key: MapIconKey, nx: number, ny: number, basePx: number, fallbackColor: string, fallbackText: string) => {
+      const ix = px(nx);
+      const iy = py(ny);
+      const iconSize = Math.max(20, basePx * scale);
+      const iconImg = getObjectiveIcon(key);
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 7;
+      ctx.shadowOffsetY = 2;
+      if (iconImg) {
+        ctx.drawImage(iconImg, ix - iconSize / 2, iy - iconSize / 2, iconSize, iconSize);
+      } else {
+        ctx.beginPath();
+        ctx.arc(ix, iy, iconSize * 0.4, 0, Math.PI * 2);
+        ctx.fillStyle = fallbackColor;
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = `700 ${Math.max(8, 10 * scale)}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(fallbackText, ix, iy);
+      }
+      ctx.restore();
+    };
 
     if (objectives.bosses) {
       for (const b of BOSS_POINTS) {
-        const bx = px(b.x);
-        const by = py(b.y);
-        const r = Math.max(12, 21 * scale);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(bx, by, r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(130, 26, 26, 0.72)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#ff6b6b';
-        ctx.stroke();
-        ctx.fillStyle = '#fff5f5';
-        ctx.font = `700 ${Math.max(8, 10 * scale)}px Cinzel, serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('BOSS', bx, by);
-        ctx.restore();
+        drawObjIcon('boss', b.x, b.y, 70, '#e8b838', 'BOSS');
       }
     }
 
     if (objectives.outposts) {
       for (const o of OUTPOST_POINTS) {
-        const ox = px(o.x);
-        const oy = py(o.y);
-        const w = Math.max(38, 66 * scale);
-        const h = Math.max(16, 24 * scale);
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(ox - w / 2, oy - h / 2, w, h, 5);
-        ctx.fillStyle = 'rgba(20, 24, 34, 0.88)';
-        ctx.fill();
-        ctx.lineWidth = 1.6;
-        ctx.strokeStyle = '#d0d7e6';
-        ctx.stroke();
-        ctx.fillStyle = '#eef1f8';
-        ctx.font = `700 ${Math.max(7, 9 * scale)}px Inter, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('OUTPOST', ox, oy + 0.5);
-        ctx.restore();
+        drawObjIcon('outpost', o.x, o.y, 52, '#374151', 'OUT');
       }
     }
 
     if (objectives.towers) {
       for (const t of TOWER_POINTS) {
-        const tx = px(t.x);
-        const ty = py(t.y);
-        const r = Math.max(8, 13 * scale);
-        const col = t.side === 'blue' ? '#5fa8ff' : '#ff6b6b';
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(tx, ty, r, 0, Math.PI * 2);
-        ctx.fillStyle = t.side === 'blue' ? 'rgba(40, 100, 190, 0.35)' : 'rgba(195, 55, 55, 0.35)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = col;
-        ctx.stroke();
-        // Inner diamond
-        ctx.beginPath();
-        ctx.moveTo(tx, ty - r * 0.45);
-        ctx.lineTo(tx + r * 0.45, ty);
-        ctx.lineTo(tx, ty + r * 0.45);
-        ctx.lineTo(tx - r * 0.45, ty);
-        ctx.closePath();
-        ctx.fillStyle = col;
-        ctx.fill();
-        ctx.restore();
+        drawObjIcon(
+          t.side === 'blue' ? 'tower_blue' : 'tower_red',
+          t.x,
+          t.y,
+          44,
+          t.side === 'blue' ? '#2d76d2' : '#c93636',
+          'T',
+        );
       }
     }
 
     if (objectives.jungleMobs) {
       for (const j of JUNGLE_MOB_POINTS) {
-        const jx = px(j.x);
-        const jy = py(j.y);
-        const r = Math.max(6, 9 * scale);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(jx, jy, r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(20, 38, 28, 0.78)';
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = '#6fd38a';
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(jx, jy, r * 0.35, 0, Math.PI * 2);
-        ctx.fillStyle = '#8ef0a8';
-        ctx.fill();
-        ctx.restore();
+        drawObjIcon('jungle_mob', j.x, j.y, 44, '#d8b73e', 'J');
       }
     }
 
-    const drawDraggableToken = (pt: Point, label: string, fill: string, stroke: string) => {
-      const tx = px(pt.x);
-      const ty = py(pt.y);
-      const r = Math.max(10, 15 * scale);
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(tx, ty, r, 0, Math.PI * 2);
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = stroke;
-      ctx.stroke();
-      ctx.fillStyle = '#fff';
-      ctx.font = `700 ${Math.max(8, 10 * scale)}px Inter, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, tx, ty + 0.5);
-      ctx.restore();
-    };
-
     if (objectives.trees) {
-      drawDraggableToken(objectives.blueTree, 'T', 'rgba(40, 118, 198, 0.9)', '#9bd0ff');
-      drawDraggableToken(objectives.redTree, 'T', 'rgba(196, 62, 62, 0.9)', '#ffa3a3');
+      drawObjIcon('tree_blue', objectives.blueTree.x, objectives.blueTree.y, 50, '#3280dc', 'T');
+      drawObjIcon('tree_red', objectives.redTree.x, objectives.redTree.y, 50, '#ce3b3b', 'T');
     }
 
     if (objectives.geese) {
-      drawDraggableToken(objectives.blueGoose, 'G', 'rgba(30, 74, 138, 0.92)', '#ffcf70');
-      drawDraggableToken(objectives.redGoose, 'G', 'rgba(138, 34, 34, 0.92)', '#ffcf70');
+      drawObjIcon('goose_blue', objectives.blueGoose.x, objectives.blueGoose.y, 50, '#2f79d4', 'G');
+      drawObjIcon('goose_red', objectives.redGoose.x, objectives.redGoose.y, 50, '#cb3737', 'G');
     }
 
     // --- Freehand Strokes & Arrows ---
@@ -702,23 +651,31 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
         continue;
       }
 
-      const r = Math.max(11, 15 * scale);
+      const r = Math.max(13, 17 * scale);
+      const markerImg = getMarkerIcon(m.type);
       ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.5)';
+      ctx.shadowBlur = 5;
       ctx.beginPath();
       ctx.arc(mx, my, r, 0, Math.PI * 2);
       ctx.fillStyle = meta?.bg ?? '#232838';
       ctx.fill();
-      ctx.lineWidth = isSel ? 3 : 2;
+      ctx.lineWidth = isSel ? 3 : 1.8;
       ctx.strokeStyle = isSel ? '#ffffff' : meta?.color ?? '#ffcf70';
       ctx.stroke();
-      ctx.fillStyle = meta?.color ?? '#ffcf70';
-      ctx.font = `700 ${Math.max(8, 10 * scale)}px Inter, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(meta?.shortLabel ?? '?', mx, my + 0.5);
+      if (markerImg) {
+        const gSize = r * 1.4;
+        ctx.drawImage(markerImg, mx - gSize / 2, my - gSize / 2, gSize, gSize);
+      } else {
+        ctx.fillStyle = meta?.color ?? '#ffcf70';
+        ctx.font = `700 ${Math.max(8, 10 * scale)}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(meta?.shortLabel ?? '?', mx, my + 0.5);
+      }
       ctx.restore();
     }
-  }, [size, state, selection, getMapRect, draftPoints, inkColor, inkWidth, showRoleRadius]);
+  }, [size, state, selection, getMapRect, draftPoints, inkColor, inkWidth, showRoleRadius, iconsReady]);
 
   // Pointer Down
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
