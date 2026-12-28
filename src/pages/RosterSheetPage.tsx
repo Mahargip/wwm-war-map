@@ -6,11 +6,13 @@ import {
   Copy,
   Download,
   FileSpreadsheet,
+  LayoutGrid,
   MapPin,
   Pencil,
   Plus,
   Search,
   Sparkles,
+  Table2,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -57,6 +59,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [editingTeamName, setEditingTeamName] = useState('');
   const [pathwaysModalOpen, setPathwaysModalOpen] = useState(false);
+  const [mobileRosterView, setMobileRosterView] = useState<'cards' | 'grid'>('cards');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const allPathways = useMemo(() => getAllPathways(state.customPathways), [state.customPathways]);
@@ -214,7 +217,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <div className="roster-actions-row" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-gold" onClick={() => handleAddRows(1)}>
             <Plus size={13} /> Add Row
           </button>
@@ -371,9 +374,9 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
       </div>
 
       {/* Filter & Paste Hint Row */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{ position: 'relative', width: 240 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 260px', minWidth: 0 }}>
+          <div style={{ position: 'relative', flex: 1, maxWidth: 240, minWidth: 0 }}>
             <Search
               size={13}
               style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }}
@@ -388,7 +391,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
           </div>
           <select
             className="select"
-            style={{ width: 130 }}
+            style={{ width: 112, flexShrink: 0 }}
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value as 'ALL' | Role)}
           >
@@ -399,13 +402,168 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
           </select>
         </div>
 
-        <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+        <div className="show-mobile-flex" style={{ gap: 4 }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${mobileRosterView === 'cards' ? 'btn-active' : ''}`}
+            onClick={() => setMobileRosterView('cards')}
+          >
+            <LayoutGrid size={12} /> Cards
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${mobileRosterView === 'grid' ? 'btn-active' : ''}`}
+            onClick={() => setMobileRosterView('grid')}
+          >
+            <Table2 size={12} /> Grid
+          </button>
+        </div>
+
+        <div className="hide-mobile" style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
           Tip: <strong style={{ color: 'var(--gold-muted)' }}>Ctrl+V</strong> multi-row cells directly from Excel / Google Sheets (Name · Role · Team · Weapon 1 · Weapon 2 · Notes). All edits sync live to the War Map.
         </div>
       </div>
 
+      {/* Mobile Touch-Friendly Cards */}
+      <div className={`roster-mobile-cards ${mobileRosterView === 'cards' ? 'show-mobile-flex' : ''}`}>
+        {visiblePlayers.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: 28, color: 'var(--text-dim)', fontSize: 13 }}>
+            No players match your filter. Tap <strong>Add Row</strong> to create one.
+          </div>
+        ) : (
+          visiblePlayers.map((p) => {
+            const pathway = getPlayerPathway(p.weapon1, p.weapon2, state.customPathways);
+            const placementId = placedPlayerMap.get(p.id);
+            return (
+              <div key={p.id} className="roster-mobile-card">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <input
+                    className="input"
+                    style={{ flex: 1, fontWeight: 600 }}
+                    value={p.name}
+                    placeholder="Player IGN"
+                    onChange={(e) => updatePlayer(p.id, { name: e.target.value })}
+                  />
+                  <select
+                    className="select"
+                    style={{ width: 88, flexShrink: 0 }}
+                    value={p.role}
+                    onChange={(e) => updatePlayer(p.id, { role: e.target.value as Role })}
+                  >
+                    <option value="Tank">Tank</option>
+                    <option value="DPS">DPS</option>
+                    <option value="Healer">Healer</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <select
+                    className="select"
+                    value={p.teamId ?? ''}
+                    onChange={(e) => updatePlayer(p.id, { teamId: e.target.value || null })}
+                    aria-label="Team"
+                  >
+                    <option value="">Unassigned</option>
+                    {state.teams.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                  <select
+                    className="select"
+                    value={pathway?.label ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) {
+                        updatePlayer(p.id, { weapon1: '', weapon2: '' });
+                        return;
+                      }
+                      if (val === 'Hybrid') return;
+                      const found = findPathwayByName(val, state.customPathways);
+                      if (found) {
+                        updatePlayer(p.id, { weapon1: found.weapon1, weapon2: found.weapon2 });
+                      }
+                    }}
+                    aria-label="Pathway"
+                  >
+                    <option value="">Pathway…</option>
+                    <option value="Hybrid">Hybrid</option>
+                    {allPathways.map((pw) => (
+                      <option key={pw.name} value={pw.name}>{pw.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <select
+                    className="select"
+                    value={p.weapon1}
+                    onChange={(e) => updatePlayer(p.id, { weapon1: e.target.value })}
+                    aria-label="Weapon 1"
+                  >
+                    <option value="">Weapon 1…</option>
+                    {allWeapons.map((w) => (
+                      <option key={w} value={w}>{w}</option>
+                    ))}
+                  </select>
+                  <select
+                    className="select"
+                    value={p.weapon2}
+                    onChange={(e) => updatePlayer(p.id, { weapon2: e.target.value })}
+                    aria-label="Weapon 2"
+                  >
+                    <option value="">Weapon 2…</option>
+                    {allWeapons.map((w) => (
+                      <option key={w} value={w}>{w}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <input
+                  className="input"
+                  value={p.notes}
+                  placeholder="Role note / build…"
+                  onChange={(e) => updatePlayer(p.id, { notes: e.target.value })}
+                />
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  {placementId ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-active"
+                      onClick={() => removePlacement(placementId)}
+                    >
+                      <MapPin size={11} /> On Map
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        placePlayer(p.id);
+                        showToast(`Placed ${p.name || 'player'} on War Map.`);
+                        onGoToMap();
+                      }}
+                    >
+                      <MapPin size={11} /> Place on Map
+                    </button>
+                  )}
+                  <div style={{ display: 'inline-flex', gap: 4 }}>
+                    <button type="button" className="btn btn-sm" onClick={() => duplicatePlayer(p.id)} aria-label="Duplicate player">
+                      <Copy size={12} />
+                    </button>
+                    <button type="button" className="btn btn-sm btn-danger" onClick={() => deletePlayer(p.id)} aria-label="Delete player">
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
       {/* Excel-Style Grid */}
-      <div className="spreadsheet-wrap">
+      <div className={`spreadsheet-wrap ${mobileRosterView === 'cards' ? 'hide-mobile-block' : ''}`}>
         <table className="excel-table">
           <thead>
             <tr>

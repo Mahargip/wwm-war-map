@@ -10,8 +10,10 @@ import {
   Redo2,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   Trash2,
   Undo2,
+  Users,
 } from 'lucide-react';
 import { useBoard } from '../context/BoardContext';
 import { MAP_PRESETS } from '../lib/defaultState';
@@ -62,6 +64,7 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
   const [helpOpen, setHelpOpen] = useState(false);
   const [slotsOpen, setSlotsOpen] = useState(false);
   const [slotNameDraft, setSlotNameDraft] = useState('');
+  const [mobileDrawer, setMobileDrawer] = useState<null | 'roster' | 'tools'>(null);
   const mapUploadRef = useRef<HTMLInputElement>(null);
 
   // Global keyboard shortcuts for Roti War Map
@@ -332,7 +335,14 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
       </div>
 
       <main className="map-workspace">
-        <RosterSidebar onOpenRosterSheet={onOpenRosterSheet} />
+        {mobileDrawer !== null && (
+          <div className="mobile-drawer-backdrop" onClick={() => setMobileDrawer(null)} />
+        )}
+        <RosterSidebar
+          onOpenRosterSheet={onOpenRosterSheet}
+          mobileOpen={mobileDrawer === 'roster'}
+          onMobileClose={() => setMobileDrawer(null)}
+        />
         <BattlefieldCanvas
           tool={tool}
           setTool={setTool}
@@ -368,8 +378,57 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
           setSelection={setSelection}
           timerOpen={timerOpen}
           onToggleTimer={() => setTimerOpen((v) => !v)}
+          mobileOpen={mobileDrawer === 'tools'}
+          onMobileClose={() => setMobileDrawer(null)}
         />
       </main>
+
+      <div className="mobile-map-bar" aria-label="Mobile map actions">
+        <button
+          type="button"
+          className={`btn ${mobileDrawer === 'roster' ? 'btn-active' : ''}`}
+          style={{ flex: 1, height: 34 }}
+          onClick={() => setMobileDrawer((d) => (d === 'roster' ? null : 'roster'))}
+        >
+          <Users size={14} /> Teams ({state.players.length})
+        </button>
+        <button
+          type="button"
+          className={`btn ${mobileDrawer === 'tools' ? 'btn-active' : ''}`}
+          style={{ flex: 1, height: 34, position: 'relative' }}
+          onClick={() => setMobileDrawer((d) => (d === 'tools' ? null : 'tools'))}
+        >
+          <SlidersHorizontal size={14} /> Map Tools
+          {selection && (
+            <span
+              aria-hidden="true"
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                background: 'var(--accent)',
+                marginLeft: 2,
+              }}
+            />
+          )}
+        </button>
+        {selection && (
+          <button
+            type="button"
+            className="btn btn-danger btn-icon"
+            style={{ width: 34, height: 34 }}
+            aria-label="Remove selected"
+            onClick={() => {
+              if (selection.kind === 'placement') removePlacement(selection.id);
+              if (selection.kind === 'marker') removeMarker(selection.id);
+              if (selection.kind === 'stroke') removeStroke(selection.id);
+              setSelection(null);
+            }}
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
+      </div>
 
       {timerOpen && <JungleTimer onClose={() => setTimerOpen(false)} />}
       {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}

@@ -230,6 +230,8 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
   } | null>(null);
   const [hoverResizeHandle, setHoverResizeHandle] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const activeTouchRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ startDist: number; startZoom: number } | null>(null);
 
   // Hide own broadcast cursor when unmounting War Map
   useEffect(() => {
@@ -941,6 +943,24 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     setContextMenu(null);
     if (e.button === 2) return;
+    if (e.pointerType === 'touch') {
+      activeTouchRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchRef.current.size === 2) {
+        const pts = Array.from(activeTouchRef.current.values());
+        const startDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (startDist > 8) {
+          dragRef.current = null;
+          setDraftPoints(null);
+          pinchRef.current = { startDist, startZoom: zoom };
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // ignore capture error
+          }
+          return;
+        }
+      }
+    }
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
     const cx = e.clientX - rect.left;
@@ -1002,6 +1022,18 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'touch' && activeTouchRef.current.has(e.pointerId)) {
+      activeTouchRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchRef.current.size === 2 && pinchRef.current) {
+        const pts = Array.from(activeTouchRef.current.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (dist > 8) {
+          const nextZoom = Math.max(0.5, Math.min(3.5, Number((pinchRef.current.startZoom * (dist / pinchRef.current.startDist)).toFixed(2))));
+          setZoom(nextZoom);
+        }
+        return;
+      }
+    }
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
     const cx = e.clientX - rect.left;
@@ -1064,7 +1096,13 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'touch') {
+      activeTouchRef.current.delete(e.pointerId);
+      if (activeTouchRef.current.size < 2) {
+        pinchRef.current = null;
+      }
+    }
     const d = dragRef.current;
     if (d?.mode === 'draw' && d.points.length >= 2) {
       addStroke({

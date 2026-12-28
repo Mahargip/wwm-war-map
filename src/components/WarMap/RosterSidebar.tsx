@@ -23,9 +23,15 @@ import type { Role } from '../../types/board';
 
 interface RosterSidebarProps {
   onOpenRosterSheet: () => void;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
 }
 
-export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet }) => {
+export const RosterSidebar: React.FC<RosterSidebarProps> = ({
+  onOpenRosterSheet,
+  mobileOpen = false,
+  onMobileClose,
+}) => {
   const {
     state,
     addPlayer,
@@ -117,7 +123,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
     showToast('Player added to roster.');
   };
 
-  if (collapsed) {
+  if (collapsed && !mobileOpen) {
     return (
       <aside className="dock collapsed">
         <button
@@ -137,21 +143,33 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
   }
 
   return (
-    <aside className="dock">
+    <aside className={`dock ${mobileOpen ? 'mobile-open' : ''}`}>
       <div className="dock-header">
         <span className="dock-title" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
           <Users size={13} />
           Teams and players
         </span>
-        <button
-          type="button"
-          className="btn btn-icon"
-          style={{ border: 'none', background: 'transparent', width: 22, height: 22, minWidth: 22 }}
-          onClick={() => setCollapsed(true)}
-          title="Collapse panel"
-        >
-          <ChevronLeft size={14} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <button
+            type="button"
+            className="btn btn-icon hide-mobile"
+            style={{ border: 'none', background: 'transparent', width: 22, height: 22, minWidth: 22 }}
+            onClick={() => setCollapsed(true)}
+            title="Collapse panel"
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-icon show-mobile"
+            style={{ border: 'none', background: 'transparent', width: 26, height: 26, minWidth: 26 }}
+            onClick={onMobileClose}
+            title="Close panel"
+            aria-label="Close Teams and players"
+          >
+            <X size={15} />
+          </button>
+        </div>
       </div>
 
       <div className="dock-body">

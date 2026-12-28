@@ -12,6 +12,7 @@ import {
   Timer,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { useBoard } from '../../context/BoardContext';
 import { DEFAULT_NOTE_STYLE, MARKER_CATALOG, NOTE_THEME_PRESETS } from '../../lib/defaultState';
@@ -39,6 +40,8 @@ interface ToolsSidebarProps {
   setSelection: (s: SelectionState | null) => void;
   timerOpen: boolean;
   onToggleTimer: () => void;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
 }
 
 export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
@@ -60,6 +63,8 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
   setSelection,
   timerOpen,
   onToggleTimer,
+  mobileOpen = false,
+  onMobileClose,
 }) => {
   const {
     state,
@@ -117,7 +122,7 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
     setGvgPhase(PHASES[nextIdx]);
   };
 
-  if (collapsed) {
+  if (collapsed && !mobileOpen) {
     return (
       <aside className="dock right collapsed">
         <button
@@ -137,18 +142,30 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
   }
 
   return (
-    <aside className="dock right">
+    <aside className={`dock right ${mobileOpen ? 'mobile-open' : ''}`}>
       <div className="dock-header">
         <span className="dock-title">Map tools</span>
-        <button
-          type="button"
-          className="btn btn-icon"
-          style={{ border: 'none', background: 'transparent', width: 22, height: 22, minWidth: 22 }}
-          onClick={() => setCollapsed(true)}
-          title="Collapse panel"
-        >
-          <ChevronRight size={14} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <button
+            type="button"
+            className="btn btn-icon hide-mobile"
+            style={{ border: 'none', background: 'transparent', width: 22, height: 22, minWidth: 22 }}
+            onClick={() => setCollapsed(true)}
+            title="Collapse panel"
+          >
+            <ChevronRight size={14} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-icon show-mobile"
+            style={{ border: 'none', background: 'transparent', width: 26, height: 26, minWidth: 26 }}
+            onClick={onMobileClose}
+            title="Close panel"
+            aria-label="Close Map tools"
+          >
+            <X size={15} />
+          </button>
+        </div>
       </div>
 
       <div className="dock-body">

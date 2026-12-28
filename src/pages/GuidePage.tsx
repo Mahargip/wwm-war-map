@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, Edit3, Pin, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Edit3, Pin, Plus, Search, Trash2 } from 'lucide-react';
 import { useBoard } from '../context/BoardContext';
 import type { GuideCategory, GuidePost } from '../types/board';
 
@@ -104,6 +104,7 @@ export const GuidePage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | GuideCategory>('ALL');
   const [selectedId, setSelectedId] = useState<string | null>(() => state.guides[0]?.id ?? null);
   const [mode, setMode] = useState<'view' | 'edit' | 'create'>('view');
+  const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
 
   // Editor draft
   const [draftTitle, setDraftTitle] = useState('');
@@ -136,6 +137,7 @@ export const GuidePage: React.FC = () => {
     setDraftPinned(false);
     setDraftContent('## Summary\nWrite your guide here.\n\n- Tip 1\n- Tip 2');
     setMode('create');
+    setMobilePane('detail');
   };
 
   const startEdit = (post: GuidePost) => {
@@ -146,6 +148,7 @@ export const GuidePage: React.FC = () => {
     setDraftContent(post.content);
     setSelectedId(post.id);
     setMode('edit');
+    setMobilePane('detail');
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -175,7 +178,7 @@ export const GuidePage: React.FC = () => {
   };
 
   return (
-    <div className="guide-page">
+    <div className={`guide-page mobile-${mobilePane}`}>
       {/* Left Bulletin Sidebar */}
       <aside className="guide-sidebar">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
@@ -231,6 +234,7 @@ export const GuidePage: React.FC = () => {
                   onClick={() => {
                     setSelectedId(g.id);
                     setMode('view');
+                    setMobilePane('detail');
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 3 }}>
@@ -252,6 +256,19 @@ export const GuidePage: React.FC = () => {
 
       {/* Right Reader / Editor Pane */}
       <main className="guide-content">
+        <div className="mobile-only-bar">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              setMode('view');
+              setMobilePane('list');
+            }}
+          >
+            <ArrowLeft size={13} /> All guides
+          </button>
+        </div>
+
         {mode === 'create' || mode === 'edit' ? (
           <form onSubmit={handleSave} style={{ maxWidth: 760, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
@@ -276,7 +293,7 @@ export const GuidePage: React.FC = () => {
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 10, alignItems: 'end' }}>
+            <div className="guide-meta-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 10, alignItems: 'end' }}>
               <div>
                 <label style={{ fontSize: 12, color: 'var(--muted)', display: 'block', marginBottom: 4 }}>Category</label>
                 <select
@@ -324,7 +341,7 @@ export const GuidePage: React.FC = () => {
           </form>
         ) : activeGuide ? (
           <article style={{ maxWidth: 740 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, borderBottom: '1px solid var(--border)', paddingBottom: 14, marginBottom: 18 }}>
+            <div className="guide-article-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, borderBottom: '1px solid var(--border)', paddingBottom: 14, marginBottom: 18 }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, fontSize: 12, color: 'var(--muted)' }}>
                   <span style={{ color: 'var(--accent)', fontWeight: 500 }}>{activeGuide.category}</span>
@@ -361,6 +378,7 @@ export const GuidePage: React.FC = () => {
                   onClick={() => {
                     deleteGuide(activeGuide.id);
                     setSelectedId(null);
+                    setMobilePane('list');
                   }}
                 >
                   <Trash2 size={12} /> Delete

@@ -1083,14 +1083,260 @@ button {
   min-width: 0;
 }
 
-/* Fallback for in-app WebViews or narrow windows: preserve full desktop layout */
-@media (max-width: 1180px) {
-  html,
-  body {
-    overflow-x: auto;
-    overflow-y: hidden;
+/* Mobile helpers (hidden on desktop) */
+.show-mobile,
+.show-mobile-flex,
+.mobile-only-bar,
+.mobile-map-bar,
+.mobile-drawer-backdrop,
+.roster-mobile-cards {
+  display: none;
+}
+
+/* Native mobile responsive layout (<= 860px) */
+@media (max-width: 860px) {
+  .hide-mobile,
+  .hide-mobile-block {
+    display: none !important;
   }
-  #root {
-    min-width: 1200px;
+
+  .show-mobile {
+    display: inline-flex !important;
+  }
+
+  .show-mobile-flex {
+    display: flex !important;
+  }
+
+  /* Two-row mobile header: brand + actions on row 1, nav tabs on row 2 */
+  .global-header {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    gap: 6px 10px;
+  }
+
+  .brand-group {
+    display: contents;
+  }
+
+  .brand-lockup {
+    order: 1;
+  }
+
+  .header-actions {
+    order: 2;
+    gap: 5px;
+  }
+
+  .header-actions .btn {
+    height: 28px;
+    padding: 0 7px;
+  }
+
+  .sync-pill {
+    height: 28px;
+    padding: 0 8px;
+  }
+
+  .nav-tabs {
+    order: 3;
+    width: 100%;
+    height: 36px;
+    justify-content: space-around;
+    gap: 4px;
+    border-top: 1px solid var(--border);
+    padding-top: 4px;
+  }
+
+  .nav-tab {
+    font-size: 12px;
+    gap: 5px;
+    padding: 0 4px;
+  }
+
+  .popover-menu.mobile-safe-popover,
+  .popover-menu {
+    position: fixed;
+    top: 52px;
+    left: 10px;
+    right: 10px;
+    min-width: 0 !important;
+    max-width: calc(100vw - 20px);
+    max-height: 75dvh;
+    overflow-y: auto;
+  }
+
+  /* Guide master/detail */
+  .mobile-only-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .guide-page.mobile-list .guide-sidebar {
+    width: 100%;
+    border-right: none;
+  }
+
+  .guide-page.mobile-list .guide-content {
+    display: none;
+  }
+
+  .guide-page.mobile-detail .guide-sidebar {
+    display: none;
+  }
+
+  .guide-page.mobile-detail .guide-content {
+    width: 100%;
+    padding: 14px 14px 28px;
+  }
+
+  .guide-meta-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .guide-article-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  /* War Map full-bleed canvas + slide-over drawers + bottom bar */
+  .map-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 5px 10px;
+    gap: 8px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .toolbar-group {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .toolbar-title {
+    display: none;
+  }
+
+  .dock {
+    display: none;
+  }
+
+  .dock.mobile-open {
+    display: flex;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(86vw, 320px);
+    z-index: 65;
+    border-right: 1px solid var(--control);
+  }
+
+  .dock.right.mobile-open {
+    left: auto;
+    right: 0;
+    border-right: none;
+    border-left: 1px solid var(--control);
+  }
+
+  .mobile-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.62);
+    z-index: 60;
+  }
+
+  .mobile-map-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+    z-index: 25;
+  }
+
+  .stage-hud-bottom-right {
+    display: none;
+  }
+
+  .stage-hud-bottom-left {
+    bottom: 8px;
+    left: 8px;
+    font-size: 10px;
+    padding: 3px 7px;
+    max-width: calc(100vw - 16px);
+  }
+
+  .gvg-phase-badge {
+    width: 60px;
+    height: 60px;
+    top: 10px;
+    left: 10px;
+  }
+
+  .gvg-phase-badge .num {
+    font-size: 18px;
+  }
+
+  .jungle-timer {
+    left: 10px;
+    right: 10px;
+    bottom: 58px;
+    width: auto;
+  }
+
+  /* Roster Sheet mobile cards */
+  .roster-page {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .roster-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .roster-actions-row {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .roster-mobile-cards {
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 16px;
+  }
+
+  .roster-mobile-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Modals */
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-card {
+    padding: 14px;
+    max-height: 88dvh;
   }
 }

@@ -162,14 +162,14 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenActivit
             aria-expanded={roomsOpen}
             aria-haspopup="listbox"
           >
-            <span style={{ color: 'var(--muted)' }}>Room:</span>
+            <span className="hide-mobile" style={{ color: 'var(--muted)' }}>Room:</span>
             <strong style={{ maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {roomId}
             </strong>
             <ChevronDown size={13} style={{ color: 'var(--muted)' }} />
           </button>
           {roomsOpen && (
-            <div className="popover-menu" style={{ minWidth: 260 }}>
+            <div className="popover-menu mobile-safe-popover" style={{ minWidth: 260 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                 <strong style={{ fontSize: 12 }} className="num">
                   Rooms ({rooms.length})
@@ -291,12 +291,12 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenActivit
 
         <button type="button" className="btn" onClick={handleCopyShareLink} title="Copy link to share with friends">
           <Link2 size={13} />
-          Share Link
+          <span className="hide-mobile">Share Link</span>
         </button>
 
         <button type="button" className="btn" onClick={onOpenActivity} title="Activity log, revert history, and display name">
           <History size={13} />
-          Activity
+          <span className="hide-mobile">Activity</span>
         </button>
 
         {/* Online Participants Popover Button */}
@@ -314,7 +314,7 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenActivit
             <span className="num">{peers.length}</span>
           </button>
           {peersOpen && (
-            <div className="popover-menu" style={{ minWidth: 230 }}>
+            <div className="popover-menu mobile-safe-popover" style={{ minWidth: 230 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                 <strong style={{ fontSize: 12 }}>In this room ({peers.length})</strong>
                 <button
@@ -372,11 +372,11 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenActivit
           className={`sync-pill ${syncStatus}`}
           role="status"
           aria-live="polite"
-          title="Live sync status"
+          title={syncLabel}
         >
           <span className="sync-dot" />
           <Cloud size={13} />
-          <span>{syncLabel}</span>
+          <span className="hide-mobile">{syncLabel}</span>
         </div>
       </div>
     </header>
