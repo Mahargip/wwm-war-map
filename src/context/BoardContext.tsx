@@ -511,15 +511,23 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const currentName = stateRef.current.players.find((p) => p.id === id)?.name || 'player';
       const label = patch.name || currentName;
       commit(
-        (prev) => ({
-          ...prev,
-          players: prev.players.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-          placements: prev.placements.map((pl) =>
-            pl.kind === 'player' && pl.refId === id && patch.name
-              ? { ...pl, label: patch.name }
-              : pl,
-          ),
-        }),
+        (prev) => {
+          const targetTeamPlaced = Boolean(
+            patch.teamId && prev.placements.some((pl) => pl.kind === 'team' && pl.refId === patch.teamId),
+          );
+          const nextPlacements = prev.placements
+            .filter((pl) => !(targetTeamPlaced && pl.kind === 'player' && pl.refId === id))
+            .map((pl) =>
+              pl.kind === 'player' && pl.refId === id && patch.name
+                ? { ...pl, label: patch.name }
+                : pl,
+            );
+          return {
+            ...prev,
+            players: prev.players.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+            placements: nextPlacements,
+          };
+        },
         true,
         { area: 'Roster Sheet', action: `Updated player "${label}"` },
       );
@@ -671,10 +679,15 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         (pl) => pl.kind === 'team' && pl.refId === teamId,
       );
       if (existing) {
-        commit((prev) => ({
-          ...prev,
-          placements: prev.placements.map((pl) => (pl.id === existing.id ? { ...pl, x: targetX, y } : pl)),
-        }));
+        commit((prev) => {
+          const memberIds = new Set(prev.players.filter((p) => p.teamId === teamId).map((p) => p.id));
+          return {
+            ...prev,
+            placements: prev.placements
+              .filter((pl) => !(pl.kind === 'player' && memberIds.has(pl.refId)))
+              .map((pl) => (pl.id === existing.id ? { ...pl, x: targetX, y } : pl)),
+          };
+        });
         return { ...existing, x: targetX, y };
       }
       const placed: PlacedUnit = {
@@ -686,7 +699,16 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         y,
         shape: 'triangle',
       };
-      commit((prev) => ({ ...prev, placements: [...prev.placements, placed] }));
+      commit((prev) => {
+        const memberIds = new Set(prev.players.filter((p) => p.teamId === teamId).map((p) => p.id));
+        return {
+          ...prev,
+          placements: [
+            ...prev.placements.filter((pl) => !(pl.kind === 'player' && memberIds.has(pl.refId))),
+            placed,
+          ],
+        };
+      });
       return placed;
     },
     [commit],
