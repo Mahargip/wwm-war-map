@@ -29,6 +29,27 @@ export function normalizeSupabaseUrl(raw: string): string {
   }
 }
 
+export function hasEnvCloudConfig(): boolean {
+  const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+  return Boolean(envUrl?.trim() && envKey?.trim());
+}
+
+export function getCloudConfigSource(): 'localStorage' | 'env' | 'none' {
+  try {
+    const saved = localStorage.getItem(CLOUD_CONFIG_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved) as Partial<CloudConfig>;
+      if (parsed.supabaseUrl && parsed.supabaseAnonKey) {
+        return 'localStorage';
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return hasEnvCloudConfig() ? 'env' : 'none';
+}
+
 export function getCloudConfig(): CloudConfig | null {
   try {
     const saved = localStorage.getItem(CLOUD_CONFIG_KEY);
@@ -101,12 +122,53 @@ export class BoardSyncClient {
   private channel: RealtimeChannel | null = null;
   private broadcastChannel: BroadcastChannel | null = null;
   private saveTimer: number | null = null;
+  private pollTimer: number | null = null;
+  private visibilityHandler: (() => void) | null = null;
+  private lastSyncedUpdatedAt: string | null = null;
+  private isFetchingLatest = false;
   private disposed = false;
 
   constructor(roomId: string, clientId: string, callbacks: SyncCallbacks) {
     this.roomId = roomId;
     this.clientId = clientId;
     this.callbacks = callbacks;
+  }
+
+  private async fetchLatestIfNewer(): Promise<void> {
+    if (!this.supabase || this.disposed || this.isFetchingLatest) return;
+    this.isFetchingLatest = true;
+    try {
+      const { data: meta, error: metaErr } = await this.supabase
+        .from('war_boards')
+        .select('updated_at, updated_by')
+        .eq('room_id', this.roomId)
+        .maybeSingle();
+
+      if (metaErr || !meta || this.disposed) return;
+
+      const remoteUpdatedAt = meta.updated_at as string | undefined;
+      const remoteUpdatedBy = meta.updated_by as string | undefined;
+      if (!remoteUpdatedAt || remoteUpdatedAt === this.lastSyncedUpdatedAt) return;
+      if (remoteUpdatedBy === this.clientId) {
+        this.lastSyncedUpdatedAt = remoteUpdatedAt;
+        return;
+      }
+
+      const { data: full, error: fullErr } = await this.supabase
+        .from('war_boards')
+        .select('state, updated_at')
+        .eq('room_id', this.roomId)
+        .maybeSingle();
+
+      if (fullErr || !full?.state || this.disposed) return;
+
+      const nextState = full.state as BoardState;
+      this.lastSyncedUpdatedAt = (full.updated_at as string) || nextState.updatedAt || remoteUpdatedAt;
+      writeLocalBoard(this.roomId, nextState);
+      this.callbacks.onRemoteState(nextState);
+    } finally {
+      this.isFetchingLatest = false;
+    }
   }
 
   async connect(initialFallback: BoardState): Promise<BoardState> {
@@ -138,6 +200,7 @@ export class BoardSyncClient {
       let resolvedState = readLocalBoard(this.roomId) ?? initialFallback;
       if (data && data.state) {
         resolvedState = data.state as BoardState;
+        this.lastSyncedUpdatedAt = (data.updated_at as string) || resolvedState.updatedAt || null;
         writeLocalBoard(this.roomId, resolvedState);
       } else {
         // Seed the room row so friends opening the link immediately get the same state
@@ -150,6 +213,7 @@ export class BoardSyncClient {
         if (upsertErr) {
           throw new Error(upsertErr.message);
         }
+        this.lastSyncedUpdatedAt = resolvedState.updatedAt;
       }
 
       if (this.disposed) return resolvedState;
@@ -166,8 +230,19 @@ export class BoardSyncClient {
       });
 
       ch.on('broadcast', { event: 'board-update' }, (payload) => {
-        const next = payload.payload?.state as BoardState | undefined;
+        const body = payload.payload as
+          | { state?: BoardState; ping?: boolean; updatedAt?: string; updatedBy?: string }
+          | undefined;
+        if (!body) return;
+        if (body.ping) {
+          if (body.updatedBy !== this.clientId && body.updatedAt !== this.lastSyncedUpdatedAt) {
+            void this.fetchLatestIfNewer();
+          }
+          return;
+        }
+        const next = body.state;
         if (next && next.updatedBy !== this.clientId) {
+          this.lastSyncedUpdatedAt = next.updatedAt;
           writeLocalBoard(this.roomId, next);
           this.callbacks.onRemoteState(next);
         }
@@ -177,8 +252,9 @@ export class BoardSyncClient {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'war_boards', filter: `room_id=eq.${this.roomId}` },
         (payload) => {
-          const row = payload.new as { state?: BoardState; updated_by?: string } | undefined;
+          const row = payload.new as { state?: BoardState; updated_at?: string; updated_by?: string } | undefined;
           if (row?.state && row.updated_by !== this.clientId) {
+            this.lastSyncedUpdatedAt = row.updated_at || row.state.updatedAt;
             writeLocalBoard(this.roomId, row.state);
             this.callbacks.onRemoteState(row.state);
           }
@@ -202,6 +278,24 @@ export class BoardSyncClient {
       });
 
       this.channel = ch;
+
+      // Lightweight 3s polling fallback while tab is visible (guarantees sync even if WebSockets drop)
+      if (this.pollTimer !== null) {
+        window.clearInterval(this.pollTimer);
+      }
+      this.pollTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          void this.fetchLatestIfNewer();
+        }
+      }, 3000);
+
+      this.visibilityHandler = () => {
+        if (document.visibilityState === 'visible') {
+          void this.fetchLatestIfNewer();
+        }
+      };
+      document.addEventListener('visibilitychange', this.visibilityHandler);
+
       return resolvedState;
     } catch (err) {
       this.setupLocalBroadcast();
@@ -225,17 +319,25 @@ export class BoardSyncClient {
   }
 
   pushState(state: BoardState): void {
+    this.lastSyncedUpdatedAt = state.updatedAt;
     writeLocalBoard(this.roomId, state);
     this.broadcastChannel?.postMessage(state);
 
     if (!this.supabase || !this.channel) return;
 
-    // Broadcast immediately for smooth live drawing/dragging
-    void this.channel.send({
-      type: 'broadcast',
-      event: 'board-update',
-      payload: { state },
-    });
+    // Broadcast full state immediately only if under safe frame size (< 150 KB)
+    try {
+      const serialized = JSON.stringify(state);
+      if (serialized.length < 150_000) {
+        void this.channel.send({
+          type: 'broadcast',
+          event: 'board-update',
+          payload: { state },
+        });
+      }
+    } catch {
+      // fallback to DB upsert + ping below
+    }
 
     // Debounce Postgres persistence
     if (this.saveTimer !== null) {
@@ -255,8 +357,14 @@ export class BoardSyncClient {
         this.callbacks.onStatusChange('error', error.message);
       } else {
         this.callbacks.onStatusChange('cloud-connected');
+        // Always ping peers once persisted so large payloads / missed frames pull the latest row
+        void this.channel?.send({
+          type: 'broadcast',
+          event: 'board-update',
+          payload: { ping: true, updatedAt: state.updatedAt, updatedBy: this.clientId },
+        });
       }
-    }, 350);
+    }, 200);
   }
 
   dispose(): void {
@@ -264,6 +372,14 @@ export class BoardSyncClient {
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
       this.saveTimer = null;
+    }
+    if (this.pollTimer !== null) {
+      window.clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+    if (this.visibilityHandler) {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
     }
     if (this.broadcastChannel) {
       this.broadcastChannel.close();

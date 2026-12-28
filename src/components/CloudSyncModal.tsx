@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Cloud, Copy, X } from 'lucide-react';
-import { getCloudConfig, saveCloudConfig } from '../lib/sync';
+import { getCloudConfig, getCloudConfigSource, hasEnvCloudConfig, saveCloudConfig } from '../lib/sync';
 import { useBoard } from '../context/BoardContext';
 
 const SQL_SNIPPET = `create table if not exists public.war_boards (
@@ -39,6 +39,8 @@ interface CloudSyncModalProps {
 export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ onClose }) => {
   const { syncStatus, syncError, reconnectSync, showToast } = useBoard();
   const existing = getCloudConfig();
+  const configSource = getCloudConfigSource();
+  const envDetected = hasEnvCloudConfig();
   const [url, setUrl] = useState(existing?.supabaseUrl ?? '');
   const [anonKey, setAnonKey] = useState(existing?.supabaseAnonKey ?? '');
 
@@ -106,6 +108,33 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({ onClose }) => {
           {syncStatus === 'connecting' && 'Connecting to Supabase…'}
           {syncStatus === 'local' && 'Local Sync mode (this browser & tabs only).'}
           {syncStatus === 'error' && `Connection error: ${syncError ?? 'Check URL, key, and SQL schema.'}`}
+          <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: 11.5, color: 'var(--text-muted)' }}>
+            <strong>Config source:</strong>{' '}
+            {configSource === 'localStorage' && (
+              <>
+                Manual override in <em>this browser only</em>.{' '}
+                {envDetected ? (
+                  <span style={{ color: 'var(--success)' }}>
+                    Built-in Vercel env vars detected — click &ldquo;Disconnect / Use Local&rdquo; below to switch to them.
+                  </span>
+                ) : (
+                  <span style={{ color: 'var(--gold)' }}>
+                    Built-in Vercel env vars NOT detected — set <code>VITE_SUPABASE_URL</code> &amp; <code>VITE_SUPABASE_ANON_KEY</code> in Vercel and Redeploy so friends auto-connect.
+                  </span>
+                )}
+              </>
+            )}
+            {configSource === 'env' && (
+              <span style={{ color: 'var(--success)' }}>
+                Active via built-in Vercel / .env variables — everyone opening your link auto-connects!
+              </span>
+            )}
+            {configSource === 'none' && (
+              <span>
+                None configured yet. Set <code>VITE_SUPABASE_URL</code> &amp; <code>VITE_SUPABASE_ANON_KEY</code> in Vercel and Redeploy so friends auto-connect.
+              </span>
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
