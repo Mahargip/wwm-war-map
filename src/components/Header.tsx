@@ -7,10 +7,9 @@ export type AppRoute = 'map' | 'roster';
 interface HeaderProps {
   route: AppRoute;
   onNavigate: (route: AppRoute) => void;
-  onOpenCloudModal: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenCloudModal }) => {
+export const Header: React.FC<HeaderProps> = ({ route, onNavigate }) => {
   const { state, roomId, setRoomId, syncStatus, peerCount, showToast } = useBoard();
   const [roomInput, setRoomInput] = useState(roomId);
 
@@ -106,11 +105,11 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenCloudMo
           Share Link
         </button>
 
-        <button
-          type="button"
+        <div
           className={`sync-pill ${syncStatus}`}
-          onClick={onOpenCloudModal}
-          title="Configure instant cloud sync (Supabase)"
+          role="status"
+          aria-live="polite"
+          title="Live sync status"
         >
           <span className="sync-dot" />
           <Cloud size={13} />
@@ -121,7 +120,7 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenCloudMo
               {peerCount}
             </span>
           )}
-        </button>
+        </div>
       </div>
     </header>
   );

@@ -3,7 +3,6 @@ import { BoardProvider, useBoard } from './context/BoardContext';
 import { Header, type AppRoute } from './components/Header';
 import { WarMapPage } from './pages/WarMapPage';
 import { RosterSheetPage } from './pages/RosterSheetPage';
-import { CloudSyncModal } from './components/CloudSyncModal';
 
 function getInitialRoute(): AppRoute {
   return window.location.pathname.startsWith('/roster') ? 'roster' : 'map';
@@ -12,7 +11,6 @@ function getInitialRoute(): AppRoute {
 const AppInner: React.FC = () => {
   const { toast } = useBoard();
   const [route, setRoute] = useState<AppRoute>(getInitialRoute);
-  const [cloudModalOpen, setCloudModalOpen] = useState(false);
 
   const navigate = (next: AppRoute) => {
     setRoute(next);
@@ -29,13 +27,12 @@ const AppInner: React.FC = () => {
 
   return (
     <div className="app-shell">
-      <Header route={route} onNavigate={navigate} onOpenCloudModal={() => setCloudModalOpen(true)} />
+      <Header route={route} onNavigate={navigate} />
       {route === 'map' ? (
         <WarMapPage onOpenRosterSheet={() => navigate('roster')} />
       ) : (
         <RosterSheetPage onGoToMap={() => navigate('map')} />
       )}
-      {cloudModalOpen && <CloudSyncModal onClose={() => setCloudModalOpen(false)} />}
       {toast && <div className="global-toast">{toast}</div>}
     </div>
   );
