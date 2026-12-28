@@ -105,7 +105,9 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
 
   const selectedTeamMembers =
     selectedPlacement?.kind === 'team'
-      ? state.players.filter((p) => p.teamId === selectedPlacement.refId)
+      ? state.players
+          .filter((p) => p.teamId === selectedPlacement.refId)
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
       : [];
 
   const handleDeleteSelected = () => {

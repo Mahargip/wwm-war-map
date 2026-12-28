@@ -88,13 +88,15 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({
 
   const filteredPlayers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return state.players.filter((p) => {
-      if (roleFilter !== 'ALL' && p.role !== roleFilter) return false;
-      if (q && !p.name.toLowerCase().includes(q) && !p.weapon1.toLowerCase().includes(q) && !p.weapon2.toLowerCase().includes(q)) {
-        return false;
-      }
-      return true;
-    });
+    return state.players
+      .filter((p) => {
+        if (roleFilter !== 'ALL' && p.role !== roleFilter) return false;
+        if (q && !p.name.toLowerCase().includes(q) && !p.weapon1.toLowerCase().includes(q) && !p.weapon2.toLowerCase().includes(q)) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   }, [state.players, search, roleFilter]);
 
   const counts = useMemo(() => {
