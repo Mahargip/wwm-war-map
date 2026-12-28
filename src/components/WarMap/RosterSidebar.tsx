@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -47,6 +48,11 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [editingTeamName, setEditingTeamName] = useState('');
+  const [collapsedTeams, setCollapsedTeams] = useState<Record<string, boolean>>({});
+
+  const toggleTeamCollapsed = (key: string) => {
+    setCollapsedTeams((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   // Add player modal state
   const [newName, setNewName] = useState('');
@@ -230,224 +236,310 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
 
         {viewMode === 'grouped' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {state.teams.map((team) => {
-              const members = filteredPlayers.filter((p) => p.teamId === team.id);
-              const isPlaced = placedTeamIds.has(team.id);
+            {(() => {
+              const unassignedMembers = filteredPlayers.filter(
+                (p) => !p.teamId || !state.teams.some((t) => t.id === p.teamId),
+              );
+              const allKeys = [
+                ...state.teams.map((t) => t.id),
+                ...(unassignedMembers.length > 0 ? ['__unassigned__'] : []),
+              ];
+              const allCollapsed = allKeys.length > 0 && allKeys.every((k) => Boolean(collapsedTeams[k]));
               return (
-                <div key={team.id} className="team-block">
-                  <div
-                    className="team-header"
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData('application/x-wwm-item', JSON.stringify({ kind: 'team', id: team.id }));
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
-                      <span className="team-dot" style={{ background: team.color }} />
-                      {editingTeamId === team.id ? (
-                        <input
-                          className="input"
-                          style={{ padding: '2px 5px', fontSize: 12 }}
-                          value={editingTeamName}
-                          autoFocus
-                          onChange={(e) => setEditingTeamName(e.target.value)}
-                          onBlur={() => {
-                            renameTeam(team.id, editingTeamName);
-                            setEditingTeamId(null);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              renameTeam(team.id, editingTeamName);
-                              setEditingTeamId(null);
-                            } else if (e.key === 'Escape') {
-                              setEditingTeamId(null);
-                            }
-                          }}
-                        />
-                      ) : (
-                        <span
-                          style={{ fontWeight: 600, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                          onDoubleClick={() => {
-                            setEditingTeamId(team.id);
-                            setEditingTeamName(team.name);
-                          }}
-                          title="Double-click to rename, or drag onto map"
-                        >
-                          {team.name}
-                        </span>
-                      )}
-                      <span style={{ fontSize: 11, color: 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
-                        ({members.length})
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', gap: 2 }}>
+                <>
+                  {state.teams.length > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                       <button
                         type="button"
                         className="btn btn-sm"
-                        style={{ padding: '0 4px', height: 22 }}
+                        style={{ padding: '0 7px', height: 22, fontSize: 11 }}
                         onClick={() => {
-                          setEditingTeamId(team.id);
-                          setEditingTeamName(team.name);
+                          const next: Record<string, boolean> = {};
+                          for (const k of allKeys) next[k] = !allCollapsed;
+                          setCollapsedTeams(next);
                         }}
-                        title={`Rename ${team.name}`}
                       >
-                        <Pencil size={10} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        style={{ padding: '0 4px', height: 22 }}
-                        onClick={() => splitTeamByIdOnMap(team.id)}
-                        title={`Split all players of ${team.name} onto map`}
-                      >
-                        <Ungroup size={11} />
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${
-                          state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact')
-                            ? 'btn-active'
-                            : ''
-                        }`}
-                        style={{ padding: '0 4px', height: 22 }}
-                        onClick={() => compactTeamOnMap(team.id)}
-                        title={
-                          state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact')
-                            ? `Expand ${team.name}`
-                            : `Compact ${team.name} into same radius`
-                        }
-                      >
-                        {state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact') ? (
-                          <Maximize2 size={10} />
-                        ) : (
-                          <Minimize2 size={10} />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${isPlaced ? 'btn-active' : ''}`}
-                        style={{ padding: '0 4px', height: 22 }}
-                        onClick={() => placeTeam(team.id)}
-                        title={`Place ${team.name} on map`}
-                      >
-                        <MapPin size={10} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        style={{ padding: '0 4px', height: 22, color: 'var(--danger)' }}
-                        onClick={() => deleteTeam(team.id)}
-                        title={`Delete ${team.name}`}
-                      >
-                        <Trash2 size={10} />
+                        {allCollapsed ? 'Expand all' : 'Collapse all'}
                       </button>
                     </div>
-                  </div>
-                  <div>
-                    {members.length === 0 ? (
-                      <div style={{ padding: '6px 8px', fontSize: 11, color: 'var(--text-dim)' }}>No matching members</div>
-                    ) : (
-                      members.map((player) => {
-                        const pathway = getPlayerPathway(player.weapon1, player.weapon2, state.customPathways);
-                        const isPl = placedPlayerIds.has(player.id);
-                        return (
-                          <div
-                            key={player.id}
-                            className={`player-item ${isPl ? 'placed' : ''}`}
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData('application/x-wwm-item', JSON.stringify({ kind: 'player', id: player.id }));
-                            }}
-                          >
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                  {player.name}
-                                </span>
-                                <span className={`role-badge ${player.role}`}>{player.role[0]}</span>
-                              </div>
-                              {pathway && (
-                                <div style={{ fontSize: 10, color: pathway.color, opacity: 0.9, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                  {pathway.label}
-                                </div>
-                              )}
-                            </div>
+                  )}
+
+                  {state.teams.map((team) => {
+                    const members = filteredPlayers.filter((p) => p.teamId === team.id);
+                    const isPlaced = placedTeamIds.has(team.id);
+                    const isCollapsed = Boolean(collapsedTeams[team.id]);
+                    return (
+                      <div key={team.id} className="team-block">
+                        <div
+                          className="team-header"
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData('application/x-wwm-item', JSON.stringify({ kind: 'team', id: team.id }));
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flex: 1 }}>
                             <button
                               type="button"
-                              className={`btn btn-sm ${isPl ? 'btn-active' : ''}`}
-                              style={{ padding: '2px 5px' }}
-                              onClick={() => placePlayer(player.id)}
-                              title={`Place ${player.name} on map`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleTeamCollapsed(team.id);
+                              }}
+                              aria-expanded={!isCollapsed}
+                              aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} ${team.name}`}
+                              title={isCollapsed ? 'Show members' : 'Hide members'}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: 16,
+                                height: 18,
+                                padding: 0,
+                                border: 'none',
+                                background: 'transparent',
+                                color: 'var(--muted)',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                            </button>
+                            <span className="team-dot" style={{ background: team.color }} />
+                            {editingTeamId === team.id ? (
+                              <input
+                                className="input"
+                                style={{ padding: '2px 5px', fontSize: 12 }}
+                                value={editingTeamName}
+                                autoFocus
+                                onChange={(e) => setEditingTeamName(e.target.value)}
+                                onBlur={() => {
+                                  renameTeam(team.id, editingTeamName);
+                                  setEditingTeamId(null);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    renameTeam(team.id, editingTeamName);
+                                    setEditingTeamId(null);
+                                  } else if (e.key === 'Escape') {
+                                    setEditingTeamId(null);
+                                  }
+                                }}
+                              />
+                            ) : (
+                              <span
+                                style={{ fontWeight: 600, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                onDoubleClick={() => {
+                                  setEditingTeamId(team.id);
+                                  setEditingTeamName(team.name);
+                                }}
+                                title="Double-click to rename, or drag onto map"
+                              >
+                                {team.name}
+                              </span>
+                            )}
+                            <span style={{ fontSize: 11, color: 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
+                              ({members.length})
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', gap: 2 }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              style={{ padding: '0 4px', height: 22 }}
+                              onClick={() => {
+                                setEditingTeamId(team.id);
+                                setEditingTeamName(team.name);
+                              }}
+                              title={`Rename ${team.name}`}
+                            >
+                              <Pencil size={10} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              style={{ padding: '0 4px', height: 22 }}
+                              onClick={() => splitTeamByIdOnMap(team.id)}
+                              title={`Split all players of ${team.name} onto map`}
+                            >
+                              <Ungroup size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${
+                                state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact')
+                                  ? 'btn-active'
+                                  : ''
+                              }`}
+                              style={{ padding: '0 4px', height: 22 }}
+                              onClick={() => compactTeamOnMap(team.id)}
+                              title={
+                                state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact')
+                                  ? `Expand ${team.name}`
+                                  : `Compact ${team.name} into same radius`
+                              }
+                            >
+                              {state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact') ? (
+                                <Maximize2 size={10} />
+                              ) : (
+                                <Minimize2 size={10} />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${isPlaced ? 'btn-active' : ''}`}
+                              style={{ padding: '0 4px', height: 22 }}
+                              onClick={() => placeTeam(team.id)}
+                              title={`Place ${team.name} on map`}
                             >
                               <MapPin size={10} />
                             </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              style={{ padding: '0 4px', height: 22, color: 'var(--danger)' }}
+                              onClick={() => deleteTeam(team.id)}
+                              title={`Delete ${team.name}`}
+                            >
+                              <Trash2 size={10} />
+                            </button>
                           </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Unassigned bucket */}
-            {filteredPlayers.some((p) => !p.teamId || !state.teams.some((t) => t.id === p.teamId)) && (
-              <div className="team-block">
-                <div className="team-header" style={{ cursor: 'default' }}>
-                  <span style={{ fontWeight: 600, fontSize: 11, color: 'var(--text-muted)' }}>Unassigned</span>
-                </div>
-                {filteredPlayers
-                  .filter((p) => !p.teamId || !state.teams.some((t) => t.id === p.teamId))
-                  .map((player) => (
-                    <div
-                      key={player.id}
-                      className={`player-item ${placedPlayerIds.has(player.id) ? 'placed' : ''}`}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('application/x-wwm-item', JSON.stringify({ kind: 'player', id: player.id }));
-                      }}
-                    >
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                          <span>{player.name}</span>
-                          <span className={`role-badge ${player.role}`}>{player.role[0]}</span>
                         </div>
-                        <select
-                          className="select"
-                          style={{ marginTop: 3, padding: '2px 4px', fontSize: 10 }}
-                          value={player.teamId ?? ''}
-                          onChange={(e) => updatePlayer(player.id, { teamId: e.target.value || null })}
-                        >
-                          <option value="">Unassigned</option>
-                          {state.teams.map((t) => (
-                            <option key={t.id} value={t.id}>{t.name}</option>
+                        {!isCollapsed && (
+                          <div>
+                            {members.length === 0 ? (
+                              <div style={{ padding: '6px 8px', fontSize: 11, color: 'var(--text-dim)' }}>No matching members</div>
+                            ) : (
+                              members.map((player) => {
+                                const pathway = getPlayerPathway(player.weapon1, player.weapon2, state.customPathways);
+                                const isPl = placedPlayerIds.has(player.id);
+                                return (
+                                  <div
+                                    key={player.id}
+                                    className={`player-item ${isPl ? 'placed' : ''}`}
+                                    draggable
+                                    onDragStart={(e) => {
+                                      e.dataTransfer.setData('application/x-wwm-item', JSON.stringify({ kind: 'player', id: player.id }));
+                                    }}
+                                  >
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                                        <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                          {player.name}
+                                        </span>
+                                        <span className={`role-badge ${player.role}`}>{player.role[0]}</span>
+                                      </div>
+                                      {pathway && (
+                                        <div style={{ fontSize: 10, color: pathway.color, opacity: 0.9, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                          {pathway.label}
+                                        </div>
+                                      )}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      className={`btn btn-sm ${isPl ? 'btn-active' : ''}`}
+                                      style={{ padding: '2px 5px' }}
+                                      onClick={() => placePlayer(player.id)}
+                                      title={`Place ${player.name} on map`}
+                                    >
+                                      <MapPin size={10} />
+                                    </button>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* Unassigned bucket */}
+                  {unassignedMembers.length > 0 && (() => {
+                    const isUnassignedCollapsed = Boolean(collapsedTeams['__unassigned__']);
+                    return (
+                      <div className="team-block">
+                        <div className="team-header" style={{ cursor: 'default' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <button
+                              type="button"
+                              onClick={() => toggleTeamCollapsed('__unassigned__')}
+                              aria-expanded={!isUnassignedCollapsed}
+                              aria-label={`${isUnassignedCollapsed ? 'Expand' : 'Collapse'} Unassigned`}
+                              title={isUnassignedCollapsed ? 'Show members' : 'Hide members'}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: 16,
+                                height: 18,
+                                padding: 0,
+                                border: 'none',
+                                background: 'transparent',
+                                color: 'var(--muted)',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {isUnassignedCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                            </button>
+                            <span style={{ fontWeight: 600, fontSize: 11, color: 'var(--text-muted)' }}>Unassigned</span>
+                            <span style={{ fontSize: 11, color: 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
+                              ({unassignedMembers.length})
+                            </span>
+                          </div>
+                        </div>
+                        {!isUnassignedCollapsed &&
+                          unassignedMembers.map((player) => (
+                            <div
+                              key={player.id}
+                              className={`player-item ${placedPlayerIds.has(player.id) ? 'placed' : ''}`}
+                              draggable
+                              onDragStart={(e) => {
+                                e.dataTransfer.setData('application/x-wwm-item', JSON.stringify({ kind: 'player', id: player.id }));
+                              }}
+                            >
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                                  <span>{player.name}</span>
+                                  <span className={`role-badge ${player.role}`}>{player.role[0]}</span>
+                                </div>
+                                <select
+                                  className="select"
+                                  style={{ marginTop: 3, padding: '2px 4px', fontSize: 10 }}
+                                  value={player.teamId ?? ''}
+                                  onChange={(e) => updatePlayer(player.id, { teamId: e.target.value || null })}
+                                >
+                                  <option value="">Unassigned</option>
+                                  {state.teams.map((t) => (
+                                    <option key={t.id} value={t.id}>{t.name}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div style={{ display: 'flex', gap: 3 }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  style={{ padding: '2px 5px' }}
+                                  onClick={() => placePlayer(player.id)}
+                                  title="Place on map"
+                                >
+                                  <MapPin size={10} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  style={{ padding: '2px 5px', color: 'var(--danger)' }}
+                                  onClick={() => deletePlayer(player.id)}
+                                  title="Delete player"
+                                >
+                                  <Trash2 size={10} />
+                                </button>
+                              </div>
+                            </div>
                           ))}
-                        </select>
                       </div>
-                      <div style={{ display: 'flex', gap: 3 }}>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          style={{ padding: '2px 5px' }}
-                          onClick={() => placePlayer(player.id)}
-                          title="Place on map"
-                        >
-                          <MapPin size={10} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          style={{ padding: '2px 5px', color: 'var(--danger)' }}
-                          onClick={() => deletePlayer(player.id)}
-                          title="Delete player"
-                        >
-                          <Trash2 size={10} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            )}
+                    );
+                  })()}
+                </>
+              );
+            })()}
           </div>
         ) : (
           <div className="team-block">
