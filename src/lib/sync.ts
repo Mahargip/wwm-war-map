@@ -1,11 +1,23 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import type { BoardState, CloudConfig, SyncStatus } from '../types/board';
 
-const CLOUD_CONFIG_KEY = 'wwmops_cloud_config';
 const LOCAL_BOARD_PREFIX = 'wwmops_board_';
+const MAX_PAYLOAD_BYTES = 900_000; // Stay safely under DB 1 MB cap
+const MAX_BROADCAST_BYTES = 150_000; // Stay safely under Realtime frame limit
+const DB_DEBOUNCE_MS = 350;
 
 function stripQuotes(value: string): string {
   return value.trim().replace(/^['"]+|['"]+$/g, '').trim();
+}
+
+export function sanitizeRoomId(raw: string): string {
+  const clean = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '-')
+    .replace(/^[^a-z0-9]+/, '')
+    .slice(0, 48);
+  return clean || 'main';
 }
 
 export function normalizeSupabaseUrl(raw: string): string {
@@ -23,77 +35,36 @@ export function normalizeSupabaseUrl(raw: string): string {
         return `https://${match[1]}.supabase.co`;
       }
     }
+    if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost') {
+      return '';
+    }
     return parsed.origin;
   } catch {
-    return clean.replace(/\/+$/, '');
+    return '';
   }
 }
 
-export function hasEnvCloudConfig(): boolean {
-  const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-  return Boolean(envUrl?.trim() && envKey?.trim());
-}
-
-export function getCloudConfigSource(): 'localStorage' | 'env' | 'none' {
-  try {
-    const saved = localStorage.getItem(CLOUD_CONFIG_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved) as Partial<CloudConfig>;
-      if (parsed.supabaseUrl && parsed.supabaseAnonKey) {
-        return 'localStorage';
-      }
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return hasEnvCloudConfig() ? 'env' : 'none';
-}
-
+/**
+ * Cloud credentials come strictly from build-time environment variables
+ * (cannot be hijacked or redirected via localStorage).
+ */
 export function getCloudConfig(): CloudConfig | null {
-  try {
-    const saved = localStorage.getItem(CLOUD_CONFIG_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved) as Partial<CloudConfig>;
-      if (parsed.supabaseUrl && parsed.supabaseAnonKey) {
-        return {
-          supabaseUrl: normalizeSupabaseUrl(parsed.supabaseUrl),
-          supabaseAnonKey: stripQuotes(parsed.supabaseAnonKey),
-        };
-      }
-    }
-  } catch {
-    // ignore storage errors
-  }
   const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-  if (envUrl && envKey) {
-    return {
-      supabaseUrl: normalizeSupabaseUrl(envUrl),
-      supabaseAnonKey: stripQuotes(envKey),
-    };
-  }
-  return null;
-}
-
-export function saveCloudConfig(config: CloudConfig | null): void {
-  if (!config || !config.supabaseUrl.trim() || !config.supabaseAnonKey.trim()) {
-    localStorage.removeItem(CLOUD_CONFIG_KEY);
-    return;
-  }
-  localStorage.setItem(
-    CLOUD_CONFIG_KEY,
-    JSON.stringify({
-      supabaseUrl: normalizeSupabaseUrl(config.supabaseUrl),
-      supabaseAnonKey: stripQuotes(config.supabaseAnonKey),
-    }),
-  );
+  if (!envUrl || !envKey) return null;
+  const normalized = normalizeSupabaseUrl(envUrl);
+  const key = stripQuotes(envKey);
+  if (!normalized || !key) return null;
+  return {
+    supabaseUrl: normalized,
+    supabaseAnonKey: key,
+  };
 }
 
 export function readLocalBoard(roomId: string): BoardState | null {
   try {
-    const raw = localStorage.getItem(LOCAL_BOARD_PREFIX + roomId);
-    if (!raw) return null;
+    const raw = localStorage.getItem(LOCAL_BOARD_PREFIX + sanitizeRoomId(roomId));
+    if (!raw || raw.length > MAX_PAYLOAD_BYTES * 2) return null;
     return JSON.parse(raw) as BoardState;
   } catch {
     return null;
@@ -102,9 +73,11 @@ export function readLocalBoard(roomId: string): BoardState | null {
 
 export function writeLocalBoard(roomId: string, state: BoardState): void {
   try {
-    localStorage.setItem(LOCAL_BOARD_PREFIX + roomId, JSON.stringify(state));
+    const serialized = JSON.stringify(state);
+    if (serialized.length > MAX_PAYLOAD_BYTES * 2) return;
+    localStorage.setItem(LOCAL_BOARD_PREFIX + sanitizeRoomId(roomId), serialized);
   } catch {
-    // quota exceeded (e.g. very large custom map)
+    // quota exceeded
   }
 }
 
@@ -129,7 +102,7 @@ export class BoardSyncClient {
   private disposed = false;
 
   constructor(roomId: string, clientId: string, callbacks: SyncCallbacks) {
-    this.roomId = roomId;
+    this.roomId = sanitizeRoomId(roomId);
     this.clientId = clientId;
     this.callbacks = callbacks;
   }
@@ -183,10 +156,9 @@ export class BoardSyncClient {
     this.callbacks.onStatusChange('connecting');
     try {
       this.supabase = createClient(config.supabaseUrl, config.supabaseAnonKey, {
-        realtime: { params: { eventsPerSecond: 12 } },
+        realtime: { params: { eventsPerSecond: 10 } },
       });
 
-      // Fetch current room row
       const { data, error } = await this.supabase
         .from('war_boards')
         .select('state, updated_at, updated_by')
@@ -203,7 +175,6 @@ export class BoardSyncClient {
         this.lastSyncedUpdatedAt = (data.updated_at as string) || resolvedState.updatedAt || null;
         writeLocalBoard(this.roomId, resolvedState);
       } else {
-        // Seed the room row so friends opening the link immediately get the same state
         const { error: upsertErr } = await this.supabase.from('war_boards').upsert({
           room_id: this.roomId,
           state: resolvedState,
@@ -218,10 +189,8 @@ export class BoardSyncClient {
 
       if (this.disposed) return resolvedState;
 
-      // Also attach local BroadcastChannel for instant multi-tab sync on same PC
       this.setupLocalBroadcast();
 
-      // Subscribe to Supabase Realtime (Broadcast + Postgres Changes + Presence)
       const ch = this.supabase.channel(`room:${this.roomId}`, {
         config: {
           broadcast: { self: false },
@@ -279,7 +248,6 @@ export class BoardSyncClient {
 
       this.channel = ch;
 
-      // Lightweight 3s polling fallback while tab is visible (guarantees sync even if WebSockets drop)
       if (this.pollTimer !== null) {
         window.clearInterval(this.pollTimer);
       }
@@ -319,27 +287,32 @@ export class BoardSyncClient {
   }
 
   pushState(state: BoardState): void {
+    let serialized = '';
+    try {
+      serialized = JSON.stringify(state);
+    } catch {
+      return;
+    }
+
+    if (serialized.length > MAX_PAYLOAD_BYTES) {
+      this.callbacks.onStatusChange('error', 'Board size limit exceeded (max 900 KB).');
+      return;
+    }
+
     this.lastSyncedUpdatedAt = state.updatedAt;
     writeLocalBoard(this.roomId, state);
     this.broadcastChannel?.postMessage(state);
 
     if (!this.supabase || !this.channel) return;
 
-    // Broadcast full state immediately only if under safe frame size (< 150 KB)
-    try {
-      const serialized = JSON.stringify(state);
-      if (serialized.length < 150_000) {
-        void this.channel.send({
-          type: 'broadcast',
-          event: 'board-update',
-          payload: { state },
-        });
-      }
-    } catch {
-      // fallback to DB upsert + ping below
+    if (serialized.length < MAX_BROADCAST_BYTES) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'board-update',
+        payload: { state },
+      });
     }
 
-    // Debounce Postgres persistence
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
     }
@@ -357,14 +330,13 @@ export class BoardSyncClient {
         this.callbacks.onStatusChange('error', error.message);
       } else {
         this.callbacks.onStatusChange('cloud-connected');
-        // Always ping peers once persisted so large payloads / missed frames pull the latest row
         void this.channel?.send({
           type: 'broadcast',
           event: 'board-update',
           payload: { ping: true, updatedAt: state.updatedAt, updatedBy: this.clientId },
         });
       }
-    }, 200);
+    }, DB_DEBOUNCE_MS);
   }
 
   dispose(): void {

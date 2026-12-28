@@ -25,8 +25,9 @@ import {
   createEnemyPlacement,
   getQuickPopulateEnemies,
   normalizeBoardState,
+  sanitizeCustomMapDataUrl,
 } from '../lib/defaultState';
-import { BoardSyncClient, getCloudConfig } from '../lib/sync';
+import { BoardSyncClient, getCloudConfig, sanitizeRoomId } from '../lib/sync';
 
 const MAX_HISTORY = 50;
 
@@ -50,9 +51,8 @@ function extractSnapshot(state: BoardState): BoardSnapshot {
 
 function getInitialRoom(): string {
   const params = new URLSearchParams(window.location.search);
-  const raw = params.get('room')?.trim();
-  if (!raw) return 'main';
-  return raw.toLowerCase().replace(/[^a-z0-9-_]/g, '-').slice(0, 48) || 'main';
+  const raw = params.get('room');
+  return raw ? sanitizeRoomId(raw) : 'main';
 }
 
 export interface BoardContextValue {
@@ -166,7 +166,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const setRoomId = useCallback((nextRoom: string) => {
-    const clean = nextRoom.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-').slice(0, 48) || 'main';
+    const clean = sanitizeRoomId(nextRoom);
     setRoomIdRaw(clean);
     const url = new URL(window.location.href);
     if (clean === 'main') {
@@ -836,8 +836,18 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const setCustomMap = useCallback(
     (dataUrl: string | null) => {
-      commit((prev) => ({ ...prev, customMapDataUrl: dataUrl }));
-      showToast(dataUrl ? 'Custom map uploaded & synced.' : 'Restored selected arena map.');
+      if (dataUrl === null) {
+        commit((prev) => ({ ...prev, customMapDataUrl: null }));
+        showToast('Restored selected arena map.');
+        return;
+      }
+      const safe = sanitizeCustomMapDataUrl(dataUrl);
+      if (!safe) {
+        showToast('Rejected invalid or oversized map image.');
+        return;
+      }
+      commit((prev) => ({ ...prev, customMapDataUrl: safe }));
+      showToast('Custom map uploaded & synced.');
     },
     [commit, showToast],
   );

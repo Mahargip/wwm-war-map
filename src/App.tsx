@@ -6,9 +6,9 @@ import { RosterSheetPage } from './pages/RosterSheetPage';
 import { GuidePage } from './pages/GuidePage';
 
 function getInitialRoute(): AppRoute {
+  if (window.location.pathname.startsWith('/map')) return 'map';
   if (window.location.pathname.startsWith('/roster')) return 'roster';
-  if (window.location.pathname.startsWith('/guide')) return 'guide';
-  return 'map';
+  return 'guide';
 }
 
 const AppInner: React.FC = () => {
@@ -18,7 +18,7 @@ const AppInner: React.FC = () => {
   const navigate = (next: AppRoute) => {
     setRoute(next);
     const url = new URL(window.location.href);
-    url.pathname = next === 'roster' ? '/roster' : next === 'guide' ? '/guide' : '/';
+    url.pathname = next === 'map' ? '/map' : next === 'roster' ? '/roster' : '/';
     window.history.pushState({}, '', url.toString());
   };
 
@@ -31,9 +31,9 @@ const AppInner: React.FC = () => {
   return (
     <div className="app-shell">
       <Header route={route} onNavigate={navigate} />
+      {route === 'guide' && <GuidePage />}
       {route === 'map' && <WarMapPage onOpenRosterSheet={() => navigate('roster')} />}
       {route === 'roster' && <RosterSheetPage onGoToMap={() => navigate('map')} />}
-      {route === 'guide' && <GuidePage />}
       {toast && <div className="global-toast">{toast}</div>}
     </div>
   );

@@ -278,24 +278,182 @@ export function createDefaultSnapshot(): BoardSnapshot {
   };
 }
 
+const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_CUSTOM_MAP_CHARS = 450_000;
+
+export function sanitizeCustomMapDataUrl(url: unknown): string | null {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > MAX_CUSTOM_MAP_CHARS) return null;
+  return SAFE_DATA_IMAGE_RE.test(trimmed) ? trimmed : null;
+}
+
+function capStr(value: unknown, maxLen: number): string {
+  return typeof value === 'string' ? value.slice(0, maxLen) : '';
+}
+
+function clampCoord(value: unknown, fallback = 0.5): number {
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  return Math.max(0, Math.min(1, n));
+}
+
+function sanitizePoint(raw: unknown, fallback: Point): Point {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const p = raw as Partial<Point>;
+  return { x: clampCoord(p.x, fallback.x), y: clampCoord(p.y, fallback.y) };
+}
+
 export function normalizeBoardState(raw: Partial<BoardState> | null | undefined, fallback: BoardState): BoardState {
   if (!raw || typeof raw !== 'object') return fallback;
   const preset: MapPreset =
     raw.mapPreset === 'war-council' || raw.mapPreset === 'arena-classic' || raw.mapPreset === 'arena-dark'
       ? raw.mapPreset
       : 'war-council';
+
+  const players = Array.isArray(raw.players)
+    ? raw.players
+        .slice(0, 200)
+        .filter((p) => p && typeof p === 'object')
+        .map((p) => ({
+          id: capStr(p.id, 64) || `p-${crypto.randomUUID().slice(0, 8)}`,
+          name: capStr(p.name, 80),
+          role: p.role === 'Tank' || p.role === 'Healer' || p.role === 'DPS' ? p.role : 'DPS',
+          teamId: typeof p.teamId === 'string' ? p.teamId.slice(0, 64) : null,
+          weapon1: capStr(p.weapon1, 80),
+          weapon2: capStr(p.weapon2, 80),
+          notes: capStr(p.notes, 200),
+        }))
+    : fallback.players;
+
+  const teams = Array.isArray(raw.teams)
+    ? raw.teams
+        .slice(0, 30)
+        .filter((t) => t && typeof t === 'object')
+        .map((t) => ({
+          id: capStr(t.id, 64) || `team-${crypto.randomUUID().slice(0, 8)}`,
+          name: capStr(t.name, 80) || 'Team',
+          color: typeof t.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.color) ? t.color : '#5fa8ff',
+        }))
+    : fallback.teams;
+
+  const placements = Array.isArray(raw.placements)
+    ? raw.placements
+        .slice(0, 250)
+        .filter((pl) => pl && typeof pl === 'object')
+        .map((pl) => ({
+          ...pl,
+          id: capStr(pl.id, 64) || `pl-${crypto.randomUUID().slice(0, 8)}`,
+          kind: (
+            pl.kind === 'player' || pl.kind === 'team' || pl.kind === 'enemy_group'
+              ? pl.kind
+              : 'player'
+          ) as 'player' | 'team' | 'enemy_group',
+          refId: capStr(pl.refId, 64),
+          label: capStr(pl.label, 80),
+          x: clampCoord(pl.x),
+          y: clampCoord(pl.y),
+        }))
+    : fallback.placements;
+
+  const markers = Array.isArray(raw.markers)
+    ? raw.markers
+        .slice(0, 300)
+        .filter((m) => m && typeof m === 'object')
+        .map((m) => ({
+          id: capStr(m.id, 64) || `mk-${crypto.randomUUID().slice(0, 8)}`,
+          type: MARKER_MAP.has(m.type) ? m.type : 'attack',
+          x: clampCoord(m.x),
+          y: clampCoord(m.y),
+          ...(typeof m.text === 'string' ? { text: m.text.slice(0, 500) } : {}),
+          ...(typeof m.collapsed === 'boolean' ? { collapsed: m.collapsed } : {}),
+        }))
+    : fallback.markers;
+
+  const strokes = Array.isArray(raw.strokes)
+    ? raw.strokes
+        .slice(0, 500)
+        .filter((s) => s && typeof s === 'object' && Array.isArray(s.points))
+        .map((s) => ({
+          id: capStr(s.id, 64) || `st-${crypto.randomUUID().slice(0, 8)}`,
+          kind: (s.kind === 'arrow' ? 'arrow' : 'freehand') as 'arrow' | 'freehand',
+          color: typeof s.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(s.color) ? s.color : '#ffcf70',
+          width: typeof s.width === 'number' && Number.isFinite(s.width) ? Math.max(1, Math.min(20, s.width)) : 3,
+          points: s.points.slice(0, 500).map((pt) => sanitizePoint(pt, { x: 0.5, y: 0.5 })),
+        }))
+    : fallback.strokes;
+
+  const customPathways = Array.isArray(raw.customPathways)
+    ? raw.customPathways
+        .slice(0, 50)
+        .filter((cp) => cp && typeof cp === 'object')
+        .map((cp) => ({
+          id: capStr(cp.id, 64) || `pw-${crypto.randomUUID().slice(0, 8)}`,
+          name: capStr(cp.name, 80),
+          weapon1: capStr(cp.weapon1, 80),
+          weapon2: capStr(cp.weapon2, 80),
+          color: typeof cp.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(cp.color) ? cp.color : '#d9a441',
+        }))
+        .filter((cp) => cp.name && cp.weapon1 && cp.weapon2)
+    : [];
+
+  const customWeapons = Array.isArray(raw.customWeapons)
+    ? raw.customWeapons
+        .filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
+        .slice(0, 50)
+        .map((w) => w.trim().slice(0, 80))
+    : [];
+
+  const validCats = new Set(['Newbie Guide', 'GvG Rules', 'Build & Roles', 'Announcements', 'Other']);
+  const guides = Array.isArray(raw.guides)
+    ? raw.guides
+        .slice(0, 50)
+        .filter((g) => g && typeof g === 'object')
+        .map((g) => ({
+          id: capStr(g.id, 64) || `guide-${crypto.randomUUID().slice(0, 8)}`,
+          title: capStr(g.title, 120) || 'Untitled Guide',
+          category: validCats.has(g.category) ? g.category : 'Other',
+          pinned: Boolean(g.pinned),
+          author: capStr(g.author, 60) || 'Guild Member',
+          content: capStr(g.content, 20_000),
+          updatedAt: typeof g.updatedAt === 'string' ? g.updatedAt : new Date().toISOString(),
+        }))
+    : createDefaultGuides();
+
+  const strategySlots = Array.isArray(raw.strategySlots) ? raw.strategySlots.slice(0, 5) : [];
+
+  const rawObj = raw.objectives ?? fallback.objectives;
+  const gvgPhase =
+    raw.gvgPhase === 0 || raw.gvgPhase === 5 || raw.gvgPhase === 10 || raw.gvgPhase === 15 || raw.gvgPhase === 20 || raw.gvgPhase === 25
+      ? raw.gvgPhase
+      : 0;
+
   return {
-    ...fallback,
-    ...raw,
+    players,
+    teams,
+    placements,
+    markers,
+    strokes,
     mapPreset: preset,
     sidesSwapped: Boolean(raw.sidesSwapped),
-    customPathways: Array.isArray(raw.customPathways) ? raw.customPathways : [],
-    customWeapons: Array.isArray(raw.customWeapons) ? raw.customWeapons : [],
-    guides: Array.isArray(raw.guides) ? raw.guides : createDefaultGuides(),
+    customMapDataUrl: sanitizeCustomMapDataUrl(raw.customMapDataUrl),
+    gvgPhase,
+    customPathways,
+    customWeapons,
+    guides,
+    strategySlots,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : fallback.updatedAt,
+    updatedBy: typeof raw.updatedBy === 'string' ? raw.updatedBy.slice(0, 64) : fallback.updatedBy,
     objectives: {
-      ...fallback.objectives,
-      ...(raw.objectives ?? {}),
-      outposts: raw.objectives?.outposts ?? false,
+      bosses: rawObj.bosses ?? true,
+      outposts: rawObj.outposts ?? false,
+      towers: rawObj.towers ?? true,
+      jungleMobs: rawObj.jungleMobs ?? true,
+      trees: rawObj.trees ?? true,
+      geese: rawObj.geese ?? true,
+      blueTree: sanitizePoint(rawObj.blueTree, fallback.objectives.blueTree),
+      redTree: sanitizePoint(rawObj.redTree, fallback.objectives.redTree),
+      blueGoose: sanitizePoint(rawObj.blueGoose, fallback.objectives.blueGoose),
+      redGoose: sanitizePoint(rawObj.redGoose, fallback.objectives.redGoose),
     },
   };
 }

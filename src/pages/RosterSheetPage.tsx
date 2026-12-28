@@ -225,17 +225,17 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
           <input
             ref={fileInputRef}
             type="file"
-            accept=".xlsx,.xls,.csv"
+            accept=".xlsx,.csv"
             style={{ display: 'none' }}
             onChange={handleImportFile}
           />
           <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
             <Upload size={13} /> Import .xlsx/.csv
           </button>
-          <button type="button" className="btn" onClick={() => exportRosterToExcel(state.players, state.teams)}>
+          <button type="button" className="btn" onClick={() => { void exportRosterToExcel(state.players, state.teams); }}>
             <Download size={13} /> Export .xlsx
           </button>
-          <button type="button" className="btn" onClick={downloadRosterTemplate}>
+          <button type="button" className="btn" onClick={() => { void downloadRosterTemplate(); }}>
             Template
           </button>
         </div>

@@ -50,7 +50,7 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate }) => {
   return (
     <header className="global-header">
       <div className="brand-group">
-        <div className="brand-lockup" onClick={() => onNavigate('map')} title="Go to War Map">
+        <div className="brand-lockup" onClick={() => onNavigate('guide')} title="Go to Guide">
           <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
             <circle cx="16" cy="16" r="13.5" stroke="#ffcf70" strokeWidth="1.6" strokeOpacity="0.85" />
             <circle cx="16" cy="16" r="9.5" stroke="#ffcf70" strokeWidth="0.9" strokeOpacity="0.35" strokeDasharray="2 2" />
@@ -63,6 +63,15 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate }) => {
         </div>
 
         <nav className="nav-tabs" aria-label="Primary navigation">
+          <button
+            type="button"
+            className={`nav-tab ${route === 'guide' ? 'active' : ''}`}
+            onClick={() => onNavigate('guide')}
+          >
+            <BookOpen size={14} />
+            Guide
+            <span className="nav-badge">{state.guides.length}</span>
+          </button>
           <button
             type="button"
             className={`nav-tab ${route === 'map' ? 'active' : ''}`}
@@ -79,15 +88,6 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate }) => {
             <Table2 size={14} />
             Roster Sheet
             <span className="nav-badge">{state.players.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${route === 'guide' ? 'active' : ''}`}
-            onClick={() => onNavigate('guide')}
-          >
-            <BookOpen size={14} />
-            Guide
-            <span className="nav-badge">{state.guides.length}</span>
           </button>
         </nav>
       </div>
