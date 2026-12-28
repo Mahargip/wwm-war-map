@@ -1,6 +1,6 @@
 export type Role = 'DPS' | 'Tank' | 'Healer';
 
-export type FormationShape = 'triangle' | 'round' | 'clumped';
+export type FormationShape = 'triangle' | 'round' | 'clumped' | 'compact';
 
 export type MarkerType =
   | 'attack'
@@ -90,6 +90,26 @@ export interface ObjectiveLayers {
   redGoose: Point;
 }
 
+export interface CustomPathway {
+  id: string;
+  name: string;
+  weapon1: string;
+  weapon2: string;
+  color: string;
+}
+
+export type GuideCategory = 'Newbie Guide' | 'GvG Rules' | 'Build & Roles' | 'Announcements' | 'Other';
+
+export interface GuidePost {
+  id: string;
+  title: string;
+  category: GuideCategory;
+  pinned: boolean;
+  author: string;
+  content: string;
+  updatedAt: string;
+}
+
 export interface BoardSnapshot {
   players: Player[];
   teams: Team[];
@@ -101,6 +121,9 @@ export interface BoardSnapshot {
   sidesSwapped: boolean;
   customMapDataUrl: string | null;
   gvgPhase: GvgPhase;
+  customPathways: CustomPathway[];
+  customWeapons: string[];
+  guides: GuidePost[];
 }
 
 export interface StrategySlot {

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Cloud, Link2, Map as MapIcon, Table2, Users } from 'lucide-react';
+import { BookOpen, Cloud, Link2, Map as MapIcon, Table2, Users } from 'lucide-react';
 import { useBoard } from '../context/BoardContext';
 
-export type AppRoute = 'map' | 'roster';
+export type AppRoute = 'map' | 'roster' | 'guide';
 
 interface HeaderProps {
   route: AppRoute;
@@ -79,6 +79,15 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate }) => {
             <Table2 size={14} />
             Roster Sheet
             <span className="nav-badge">{state.players.length}</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${route === 'guide' ? 'active' : ''}`}
+            onClick={() => onNavigate('guide')}
+          >
+            <BookOpen size={14} />
+            Guide
+            <span className="nav-badge">{state.guides.length}</span>
           </button>
         </nav>
       </div>

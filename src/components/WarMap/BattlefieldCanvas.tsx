@@ -35,6 +35,14 @@ interface BattlefieldCanvasProps {
 function getFormationOffsets(count: number, shape: FormationShape, radius: number): Point[] {
   if (count <= 1) return [{ x: 0, y: 0 }];
   const offsets: Point[] = [];
+  if (shape === 'compact') {
+    const r = radius * 0.24;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 - Math.PI / 2;
+      offsets.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+    }
+    return offsets;
+  }
   if (shape === 'clumped') {
     const r = radius * 0.45;
     for (let i = 0; i < count; i++) {
@@ -542,21 +550,24 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
         const teamColor = team?.color ?? '#5fa8ff';
         const dotR = Math.max(8, 11 * scale);
         const formR = Math.max(20, 30 * scale);
+        const isCompact = pl.shape === 'compact';
         const offsets = getFormationOffsets(Math.max(1, members.length), pl.shape ?? 'triangle', formR);
+        const auraR = isCompact ? formR * 1.15 : formR * 1.65;
+        const ringR = isCompact ? formR * 0.92 : formR * 1.35;
 
         ctx.save();
         if (showRoleRadius) {
           ctx.beginPath();
-          ctx.arc(cx, cy, formR * 1.65, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(95, 168, 255, 0.12)';
+          ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+          ctx.fillStyle = isCompact ? 'rgba(95, 168, 255, 0.2)' : 'rgba(95, 168, 255, 0.12)';
           ctx.fill();
         }
         // Dashed selection ring
         ctx.beginPath();
-        ctx.arc(cx, cy, formR * 1.35, 0, Math.PI * 2);
+        ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
         ctx.setLineDash([4, 4]);
         ctx.lineWidth = isSel ? 2.2 : 1.2;
-        ctx.strokeStyle = isSel ? '#ffcf70' : `${teamColor}88`;
+        ctx.strokeStyle = isSel ? '#d9a441' : `${teamColor}99`;
         ctx.stroke();
         ctx.setLineDash([]);
 
@@ -590,7 +601,7 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
         const label = team?.name ?? pl.label;
         ctx.font = `600 ${Math.max(9, 11 * scale)}px Inter, sans-serif`;
         const lw = ctx.measureText(label).width + 10;
-        const ly = cy + formR * 1.35 + 4;
+        const ly = cy + ringR + 4;
         ctx.fillStyle = 'rgba(14, 16, 22, 0.9)';
         ctx.fillRect(cx - lw / 2, ly, lw, 16);
         ctx.strokeStyle = isSel ? '#ffcf70' : `${teamColor}99`;
@@ -870,7 +881,9 @@ export const BattlefieldCanvas: React.FC<BattlefieldCanvasProps> = ({
   };
 
   const hoveredData = hoveredPlayer ? state.players.find((p) => p.id === hoveredPlayer.playerId) : undefined;
-  const hoveredPathway = hoveredData ? getPlayerPathway(hoveredData.weapon1, hoveredData.weapon2) : null;
+  const hoveredPathway = hoveredData
+    ? getPlayerPathway(hoveredData.weapon1, hoveredData.weapon2, state.customPathways)
+    : null;
   const editingNote = editingNoteId ? state.markers.find((m) => m.id === editingNoteId) : undefined;
 
   return (

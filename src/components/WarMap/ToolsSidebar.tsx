@@ -248,7 +248,12 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
         </section>
 
         {/* Quick Populate */}
-        <button type="button" className="btn btn-gold" onClick={quickPopulateEnemies}>
+        <button
+          type="button"
+          className="btn btn-gold"
+          style={{ margin: '6px 0', height: 34 }}
+          onClick={quickPopulateEnemies}
+        >
           <Users size={13} /> Quick Populate Enemy Team
         </button>
 
@@ -292,15 +297,33 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
             </div>
             <div>
               <label style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Shape</label>
-              <select
-                className="select"
-                value={selectedPlacement.shape ?? 'round'}
-                onChange={(e) => setPlacementShape(selectedPlacement.id, e.target.value as FormationShape)}
-              >
-                <option value="triangle">Triangle</option>
-                <option value="round">Round</option>
-                <option value="clumped">Clumped up</option>
-              </select>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <select
+                  className="select"
+                  style={{ flex: 1 }}
+                  value={selectedPlacement.shape ?? 'round'}
+                  onChange={(e) => setPlacementShape(selectedPlacement.id, e.target.value as FormationShape)}
+                >
+                  <option value="triangle">Triangle</option>
+                  <option value="round">Round</option>
+                  <option value="clumped">Clumped up</option>
+                  <option value="compact">Compact (same radius)</option>
+                </select>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${selectedPlacement.shape === 'compact' ? 'btn-active' : ''}`}
+                  style={{ height: 30 }}
+                  onClick={() =>
+                    setPlacementShape(
+                      selectedPlacement.id,
+                      selectedPlacement.shape === 'compact' ? 'triangle' : 'compact',
+                    )
+                  }
+                  title="Compact all members into the same radius"
+                >
+                  {selectedPlacement.shape === 'compact' ? 'Expand' : 'Compact'}
+                </button>
+              </div>
             </div>
             {selectedPlacement.kind === 'enemy_group' && selectedPlacement.enemyMembers && (
               <>
@@ -407,9 +430,14 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
         </section>
 
         {/* Jungle Timer */}
-        <button type="button" className={`btn ${timerOpen ? 'btn-active' : ''}`} onClick={onToggleTimer}>
+        <button
+          type="button"
+          className={`btn ${timerOpen ? 'btn-active' : ''}`}
+          style={{ margin: '6px 0', height: 34 }}
+          onClick={onToggleTimer}
+        >
           <Timer size={13} /> Jungle timer
-          <span style={{ fontSize: 10, opacity: 0.7 }}>[Experimental]</span>
+          <span style={{ fontSize: 11, color: 'var(--muted)' }}>(Beta)</span>
         </button>
 
         {/* Battlefield Objectives */}

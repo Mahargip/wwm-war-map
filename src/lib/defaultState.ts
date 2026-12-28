@@ -1,4 +1,4 @@
-import type { BoardSnapshot, BoardState, MapPreset, MarkerMeta, PlacedUnit, Point, Role, Team } from '../types/board';
+import type { BoardSnapshot, BoardState, GuidePost, MapPreset, MarkerMeta, PlacedUnit, Point, Role, Team } from '../types/board';
 
 export const MAP_WIDTH = 1430;
 export const MAP_HEIGHT = 1100;
@@ -134,6 +134,55 @@ export function createEnemyPlacement(x: number, y: number, refId?: string, label
   };
 }
 
+export function createDefaultGuides(): GuidePost[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: 'guide-basics',
+      title: 'GvG Basics for New Members',
+      category: 'Newbie Guide',
+      pinned: true,
+      author: 'Guild Lead',
+      updatedAt: now,
+      content: `Welcome to **Roti**. Read this quick checklist before your first Guild War.
+
+## Before the match
+- Check the **Roster Sheet** tab to confirm your team, role, and weapons.
+- Open the **War Map** tab and listen to your team shotcaller in voice.
+- Be in position 5 minutes before the gate opens.
+
+## Core objectives
+1. **Towers (6 total):** Three Blue on our side, three Red on the enemy side. Protect mid tower first.
+2. **Bosses (2 total):** Located in the North-West and South-East alcoves. Rotate together when called.
+3. **Jungle camps (8 total):** Clear camps on timer to stay ahead in pressure. Use the **Jungle timer** on the War Map for cues.
+4. **Geese & Spirit Trees:** Keep an eye on enemy dives into our base courtyard.
+
+## Quick comms tips
+- Call out enemy healers first (` + '`ED` / `EH`' + ` markers on the map).
+- Stay compacted with your squad during pushes so heals land on everyone.`,
+    },
+    {
+      id: 'guide-pathways',
+      title: 'Roles, Pathways & Jungle Timing',
+      category: 'Build & Roles',
+      pinned: false,
+      author: 'Guild Lead',
+      updatedAt: now,
+      content: `Use the **Roster Sheet** to pick a full pathway or mix weapons for a **Hybrid** setup.
+
+## Recommended roles
+- **Tank:** Stonesplit Strength or Stonesplit Might. Hold choke points and peel for healers.
+- **Healer:** Silkbind Deluge or Silkbind Wings. Stay behind frontline and track burst windows.
+- **DPS:** Bellstrike Splendor/Umbra/Bolt, Silkbind Jade, or Bamboocut pathways. Focus enemy healers and backline.
+
+## Jungle timer rhythm
+- Camps spawn every **5:00** (300 seconds).
+- Start the floating **Jungle timer** when the match begins.
+- A cue plays **10 seconds before** spawn so squads can reposition early.`,
+    },
+  ];
+}
+
 export function createDefaultSnapshot(): BoardSnapshot {
   const teams: Team[] = [
     { id: 'team-1', name: 'Team 1 · Vanguard', color: '#5fa8ff' },
@@ -223,6 +272,9 @@ export function createDefaultSnapshot(): BoardSnapshot {
     sidesSwapped: false,
     customMapDataUrl: null,
     gvgPhase: 0,
+    customPathways: [],
+    customWeapons: [],
+    guides: createDefaultGuides(),
   };
 }
 
@@ -237,6 +289,9 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
     ...raw,
     mapPreset: preset,
     sidesSwapped: Boolean(raw.sidesSwapped),
+    customPathways: Array.isArray(raw.customPathways) ? raw.customPathways : [],
+    customWeapons: Array.isArray(raw.customWeapons) ? raw.customWeapons : [],
+    guides: Array.isArray(raw.guides) ? raw.guides : createDefaultGuides(),
     objectives: {
       ...fallback.objectives,
       ...(raw.objectives ?? {}),

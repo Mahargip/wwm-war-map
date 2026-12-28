@@ -4,6 +4,8 @@ import {
   ChevronRight,
   ExternalLink,
   MapPin,
+  Maximize2,
+  Minimize2,
   Plus,
   Search,
   Table2,
@@ -13,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBoard } from '../../context/BoardContext';
-import { WEAPONS, getPlayerPathway } from '../../lib/weapons';
+import { findPathwayByName, getAllPathways, getAllWeaponNames, getPlayerPathway } from '../../lib/weapons';
 import type { Role } from '../../types/board';
 
 interface RosterSidebarProps {
@@ -31,6 +33,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
     deleteTeam,
     placePlayer,
     placeTeam,
+    compactTeamOnMap,
     showToast,
   } = useBoard();
 
@@ -48,6 +51,16 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
   const [newTeamId, setNewTeamId] = useState<string>('');
   const [newW1, setNewW1] = useState('');
   const [newW2, setNewW2] = useState('');
+
+  const allPathways = useMemo(() => getAllPathways(state.customPathways), [state.customPathways]);
+  const allWeapons = useMemo(
+    () => getAllWeaponNames(state.customPathways, state.customWeapons),
+    [state.customPathways, state.customWeapons],
+  );
+  const modalPathway = useMemo(
+    () => getPlayerPathway(newW1, newW2, state.customPathways),
+    [newW1, newW2, state.customPathways],
+  );
 
   const placedPlayerIds = useMemo(
     () => new Set(state.placements.filter((p) => p.kind === 'player').map((p) => p.refId)),
@@ -267,8 +280,29 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                     <div style={{ display: 'flex', gap: 3 }}>
                       <button
                         type="button"
+                        className={`btn btn-sm ${
+                          state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact')
+                            ? 'btn-active'
+                            : ''
+                        }`}
+                        style={{ padding: '0 5px' }}
+                        onClick={() => compactTeamOnMap(team.id)}
+                        title={
+                          state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact')
+                            ? `Expand ${team.name}`
+                            : `Compact ${team.name} into same radius`
+                        }
+                      >
+                        {state.placements.some((pl) => pl.kind === 'team' && pl.refId === team.id && pl.shape === 'compact') ? (
+                          <Maximize2 size={11} />
+                        ) : (
+                          <Minimize2 size={11} />
+                        )}
+                      </button>
+                      <button
+                        type="button"
                         className={`btn btn-sm ${isPlaced ? 'btn-active' : ''}`}
-                        style={{ padding: '2px 5px' }}
+                        style={{ padding: '0 5px' }}
                         onClick={() => placeTeam(team.id)}
                         title={`Place ${team.name} on map`}
                       >
@@ -290,7 +324,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                       <div style={{ padding: '6px 8px', fontSize: 11, color: 'var(--text-dim)' }}>No matching members</div>
                     ) : (
                       members.map((player) => {
-                        const pathway = getPlayerPathway(player.weapon1, player.weapon2);
+                        const pathway = getPlayerPathway(player.weapon1, player.weapon2, state.customPathways);
                         const isPl = placedPlayerIds.has(player.id);
                         return (
                           <div
@@ -465,11 +499,40 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                 </div>
               </div>
               <div>
+                <label style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Pathway (auto-fills weapons)</label>
+                <select
+                  className="select"
+                  value={modalPathway?.label ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) {
+                      setNewW1('');
+                      setNewW2('');
+                      return;
+                    }
+                    if (val === 'Hybrid') return;
+                    const found = findPathwayByName(val, state.customPathways);
+                    if (found) {
+                      setNewW1(found.weapon1);
+                      setNewW2(found.weapon2);
+                    }
+                  }}
+                >
+                  <option value="">None</option>
+                  <option value="Hybrid">Hybrid (mixed weapons)</option>
+                  {allPathways.map((pw) => (
+                    <option key={pw.name} value={pw.name}>
+                      {pw.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Weapon 1</label>
                 <select className="select" value={newW1} onChange={(e) => setNewW1(e.target.value)}>
                   <option value="">None</option>
-                  {WEAPONS.map((w) => (
-                    <option key={w.name} value={w.name}>{w.name} ({w.short})</option>
+                  {allWeapons.map((w) => (
+                    <option key={w} value={w}>{w}</option>
                   ))}
                 </select>
               </div>
@@ -477,8 +540,8 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                 <label style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Weapon 2</label>
                 <select className="select" value={newW2} onChange={(e) => setNewW2(e.target.value)}>
                   <option value="">None</option>
-                  {WEAPONS.map((w) => (
-                    <option key={w.name} value={w.name}>{w.name} ({w.short})</option>
+                  {allWeapons.map((w) => (
+                    <option key={w} value={w}>{w}</option>
                   ))}
                 </select>
               </div>

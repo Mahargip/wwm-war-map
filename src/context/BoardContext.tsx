@@ -2,8 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type {
   BoardSnapshot,
   BoardState,
+  CustomPathway,
   DrawingStroke,
   FormationShape,
+  GuidePost,
   GvgPhase,
   MapPreset,
   MarkerType,
@@ -40,6 +42,9 @@ function extractSnapshot(state: BoardState): BoardSnapshot {
     sidesSwapped: state.sidesSwapped,
     customMapDataUrl: state.customMapDataUrl,
     gvgPhase: state.gvgPhase,
+    customPathways: state.customPathways,
+    customWeapons: state.customWeapons,
+    guides: state.guides,
   };
 }
 
@@ -85,6 +90,7 @@ export interface BoardContextValue {
   splitEnemyMember: (placementId: string, memberId: string) => void;
   splitTeamPlayerOut: (placementId: string, playerId: string) => void;
   splitTeamIntoSinglePlayers: (placementId: string) => void;
+  compactTeamOnMap: (teamId: string) => void;
   removePlacement: (id: string) => void;
   clearPlacements: () => void;
   // Markers
@@ -103,6 +109,15 @@ export interface BoardContextValue {
   setMapPreset: (preset: MapPreset) => void;
   switchSides: () => void;
   setCustomMap: (dataUrl: string | null) => void;
+  // Custom Pathways & Weapons
+  addCustomPathway: (input: Omit<CustomPathway, 'id'>) => CustomPathway;
+  deleteCustomPathway: (id: string) => void;
+  addCustomWeapon: (name: string) => void;
+  deleteCustomWeapon: (name: string) => void;
+  // Bulletin / Guides
+  addGuide: (post: Omit<GuidePost, 'id' | 'updatedAt'>) => GuidePost;
+  updateGuide: (id: string, patch: Partial<Omit<GuidePost, 'id'>>) => void;
+  deleteGuide: (id: string) => void;
   // Strategy slots (5)
   saveStrategySlot: (slot: number, name: string) => void;
   loadStrategySlot: (slot: number) => void;
@@ -586,6 +601,56 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [commit, showToast],
   );
 
+  const compactTeamOnMap = useCallback(
+    (teamId: string) => {
+      let message = 'Compacted team formation.';
+      commit((prev) => {
+        const team = prev.teams.find((t) => t.id === teamId);
+        if (!team) return prev;
+        const existing = prev.placements.find((pl) => pl.kind === 'team' && pl.refId === teamId);
+        if (existing) {
+          const nextShape: FormationShape = existing.shape === 'compact' ? 'triangle' : 'compact';
+          message = nextShape === 'compact' ? `Compacted ${team.name}.` : `Expanded ${team.name}.`;
+          return {
+            ...prev,
+            placements: prev.placements.map((pl) =>
+              pl.id === existing.id ? { ...pl, shape: nextShape } : pl,
+            ),
+          };
+        }
+        const memberIds = new Set(prev.players.filter((p) => p.teamId === teamId).map((p) => p.id));
+        const solos = prev.placements.filter((pl) => pl.kind === 'player' && memberIds.has(pl.refId));
+        const avgX =
+          solos.length > 0
+            ? solos.reduce((acc, s) => acc + s.x, 0) / solos.length
+            : prev.sidesSwapped
+              ? 0.68
+              : 0.32;
+        const avgY = solos.length > 0 ? solos.reduce((acc, s) => acc + s.y, 0) / solos.length : 0.5;
+        const compacted: PlacedUnit = {
+          id: `pl-${crypto.randomUUID().slice(0, 8)}`,
+          kind: 'team',
+          refId: teamId,
+          label: team.name,
+          x: avgX,
+          y: avgY,
+          shape: 'compact',
+        };
+        const soloIds = new Set(solos.map((s) => s.id));
+        message =
+          solos.length > 0
+            ? `Compacted ${solos.length} placed members of ${team.name}.`
+            : `Placed ${team.name} compacted.`;
+        return {
+          ...prev,
+          placements: [...prev.placements.filter((pl) => !soloIds.has(pl.id)), compacted],
+        };
+      });
+      showToast(message);
+    },
+    [commit, showToast],
+  );
+
   const removePlacement = useCallback(
     (id: string) => {
       commit((prev) => ({
@@ -831,6 +896,105 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast('Reset board to starter template.');
   }, [commit, showToast]);
 
+  // --- Custom Pathways & Weapons ---
+  const addCustomPathway = useCallback(
+    (input: Omit<CustomPathway, 'id'>) => {
+      const created: CustomPathway = {
+        id: `pw-${crypto.randomUUID().slice(0, 8)}`,
+        name: input.name.trim(),
+        weapon1: input.weapon1.trim(),
+        weapon2: input.weapon2.trim(),
+        color: input.color || '#d9a441',
+      };
+      commit((prev) => ({
+        ...prev,
+        customPathways: [...prev.customPathways, created],
+      }));
+      showToast(`Added pathway "${created.name}".`);
+      return created;
+    },
+    [commit, showToast],
+  );
+
+  const deleteCustomPathway = useCallback(
+    (id: string) => {
+      commit((prev) => ({
+        ...prev,
+        customPathways: prev.customPathways.filter((p) => p.id !== id),
+      }));
+      showToast('Removed custom pathway.');
+    },
+    [commit, showToast],
+  );
+
+  const addCustomWeapon = useCallback(
+    (rawName: string) => {
+      const name = rawName.trim();
+      if (!name) return;
+      commit((prev) => {
+        if (prev.customWeapons.some((w) => w.toLowerCase() === name.toLowerCase())) return prev;
+        return {
+          ...prev,
+          customWeapons: [...prev.customWeapons, name],
+        };
+      });
+      showToast(`Added weapon "${name}".`);
+    },
+    [commit, showToast],
+  );
+
+  const deleteCustomWeapon = useCallback(
+    (name: string) => {
+      commit((prev) => ({
+        ...prev,
+        customWeapons: prev.customWeapons.filter((w) => w !== name),
+      }));
+      showToast('Removed custom weapon.');
+    },
+    [commit, showToast],
+  );
+
+  // --- Bulletin / Guides ---
+  const addGuide = useCallback(
+    (post: Omit<GuidePost, 'id' | 'updatedAt'>) => {
+      const created: GuidePost = {
+        ...post,
+        id: `guide-${crypto.randomUUID().slice(0, 8)}`,
+        updatedAt: new Date().toISOString(),
+      };
+      commit((prev) => ({
+        ...prev,
+        guides: [created, ...prev.guides],
+      }));
+      showToast(`Published "${created.title}".`);
+      return created;
+    },
+    [commit, showToast],
+  );
+
+  const updateGuide = useCallback(
+    (id: string, patch: Partial<Omit<GuidePost, 'id'>>) => {
+      commit((prev) => ({
+        ...prev,
+        guides: prev.guides.map((g) =>
+          g.id === id ? { ...g, ...patch, updatedAt: new Date().toISOString() } : g,
+        ),
+      }));
+    },
+    [commit],
+  );
+
+  const deleteGuide = useCallback(
+    (id: string) => {
+      commit((prev) => ({
+        ...prev,
+        guides: prev.guides.filter((g) => g.id !== id),
+      }));
+      showToast('Deleted guide post.');
+    },
+    [commit, showToast],
+  );
+
   const value = useMemo<BoardContextValue>(
     () => ({
       state,
@@ -865,6 +1029,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       splitEnemyMember,
       splitTeamPlayerOut,
       splitTeamIntoSinglePlayers,
+      compactTeamOnMap,
       removePlacement,
       clearPlacements,
       addMarker,
@@ -884,6 +1049,13 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       loadStrategySlot,
       deleteStrategySlot,
       resetBoardToDefault,
+      addCustomPathway,
+      deleteCustomPathway,
+      addCustomWeapon,
+      deleteCustomWeapon,
+      addGuide,
+      updateGuide,
+      deleteGuide,
     }),
     [
       state,
@@ -917,6 +1089,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       splitEnemyMember,
       splitTeamPlayerOut,
       splitTeamIntoSinglePlayers,
+      compactTeamOnMap,
       removePlacement,
       clearPlacements,
       addMarker,
@@ -936,6 +1109,13 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       loadStrategySlot,
       deleteStrategySlot,
       resetBoardToDefault,
+      addCustomPathway,
+      deleteCustomPathway,
+      addCustomWeapon,
+      deleteCustomWeapon,
+      addGuide,
+      updateGuide,
+      deleteGuide,
     ],
   );
 

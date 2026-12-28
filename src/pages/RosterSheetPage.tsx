@@ -9,11 +9,13 @@ import {
   MapPin,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { useBoard } from '../context/BoardContext';
-import { WEAPONS, getPlayerPathway } from '../lib/weapons';
+import { findPathwayByName, getAllPathways, getAllWeaponNames, getPlayerPathway } from '../lib/weapons';
+import { PathwaysModal } from '../components/PathwaysModal';
 import {
   downloadRosterTemplate,
   exportRosterToExcel,
@@ -49,7 +51,14 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [newTeamName, setNewTeamName] = useState('');
+  const [pathwaysModalOpen, setPathwaysModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const allPathways = useMemo(() => getAllPathways(state.customPathways), [state.customPathways]);
+  const allWeapons = useMemo(
+    () => getAllWeaponNames(state.customPathways, state.customWeapons),
+    [state.customPathways, state.customWeapons],
+  );
 
   const placedPlayerMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -206,6 +215,9 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
           </button>
           <button type="button" className="btn" onClick={() => handleAddRows(5)}>
             +5 Rows
+          </button>
+          <button type="button" className="btn" onClick={() => setPathwaysModalOpen(true)} title="Add new pathways or martial arts weapons">
+            <Sparkles size={13} /> + Pathway / Weapon
           </button>
           <button type="button" className="btn" onClick={handleCopyTsv} title="Copy visible rows as Excel TSV">
             <ClipboardCopy size={13} /> Copy TSV
@@ -375,7 +387,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
               </tr>
             ) : (
               visiblePlayers.map((p, rIdx) => {
-                const pathway = getPlayerPathway(p.weapon1, p.weapon2);
+                const pathway = getPlayerPathway(p.weapon1, p.weapon2, state.customPathways);
                 const placementId = placedPlayerMap.get(p.id);
                 return (
                   <tr key={p.id}>
@@ -426,8 +438,8 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
                         onKeyDown={(e) => handleCellKeyNav(e, rIdx, 3)}
                       >
                         <option value="">None</option>
-                        {WEAPONS.map((w) => (
-                          <option key={w.name} value={w.name}>{w.name}</option>
+                        {allWeapons.map((w) => (
+                          <option key={w} value={w}>{w}</option>
                         ))}
                       </select>
                     </td>
@@ -440,27 +452,38 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
                         onKeyDown={(e) => handleCellKeyNav(e, rIdx, 4)}
                       >
                         <option value="">None</option>
-                        {WEAPONS.map((w) => (
-                          <option key={w.name} value={w.name}>{w.name}</option>
+                        {allWeapons.map((w) => (
+                          <option key={w} value={w}>{w}</option>
                         ))}
                       </select>
                     </td>
-                    <td style={{ padding: '0 8px' }}>
-                      {pathway ? (
-                        <span
-                          className="pathway-pill"
-                          style={{
-                            color: pathway.color,
-                            background: `${pathway.color}1e`,
-                            border: `1px solid ${pathway.color}55`,
-                          }}
-                          title={pathway.label}
-                        >
-                          {pathway.label}
-                        </span>
-                      ) : (
-                        <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>-</span>
-                      )}
+                    <td>
+                      <select
+                        className="excel-cell-select"
+                        value={pathway?.label ?? ''}
+                        style={{ color: pathway?.color ?? 'var(--faint)', fontWeight: pathway ? 500 : 400 }}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (!val) {
+                            updatePlayer(p.id, { weapon1: '', weapon2: '' });
+                            return;
+                          }
+                          if (val === 'Hybrid') return;
+                          const def = findPathwayByName(val, state.customPathways);
+                          if (def) {
+                            updatePlayer(p.id, { weapon1: def.weapon1, weapon2: def.weapon2 });
+                          }
+                        }}
+                        title="Pick a pathway to auto-fill Weapon 1 & Weapon 2"
+                      >
+                        <option value="">None</option>
+                        <option value="Hybrid">Hybrid</option>
+                        {allPathways.map((pw) => (
+                          <option key={pw.name} value={pw.name}>
+                            {pw.name}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td style={{ textAlign: 'center', padding: '0 4px' }}>
                       {placementId ? (
@@ -526,6 +549,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
           </tbody>
         </table>
       </div>
+      {pathwaysModalOpen && <PathwaysModal onClose={() => setPathwaysModalOpen(false)} />}
     </div>
   );
 };

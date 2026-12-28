@@ -1,71 +1,114 @@
-export interface WeaponInfo {
+import type { CustomPathway } from '../types/board';
+
+export interface PathwayDef {
+  id?: string;
   name: string;
-  pathway: string;
+  weapon1: string;
+  weapon2: string;
   color: string;
-  short: string;
+  isCustom?: boolean;
 }
 
-export const PATHWAYS: Record<string, { color: string; short: string }> = {
-  'Bellstrike – Splendor': { color: '#f0b85a', short: 'BS-S' },
-  'Bellstrike – Umbra': { color: '#d98a4a', short: 'BS-U' },
-  'Stonesplit – Might': { color: '#7ea6e0', short: 'SS-M' },
-  'Silkbind – Jade': { color: '#58c4a6', short: 'SB-J' },
-  'Silkbind – Deluge': { color: '#6fd38a', short: 'SB-D' },
-  'Bamboocut – Wind': { color: '#c48de8', short: 'BC-W' },
-};
+export const HYBRID_COLOR = '#9a9ca2';
 
-export const WEAPONS: WeaponInfo[] = [
-  // Bellstrike – Splendor
-  { name: 'Nameless Sword', pathway: 'Bellstrike – Splendor', ...PATHWAYS['Bellstrike – Splendor'] },
-  { name: 'Nameless Spear', pathway: 'Bellstrike – Splendor', ...PATHWAYS['Bellstrike – Splendor'] },
-  { name: 'Trialedge Spear', pathway: 'Bellstrike – Splendor', ...PATHWAYS['Bellstrike – Splendor'] },
-  { name: 'Peakwane Spear', pathway: 'Bellstrike – Splendor', ...PATHWAYS['Bellstrike – Splendor'] },
-  // Bellstrike – Umbra
-  { name: 'Strategic Sword', pathway: 'Bellstrike – Umbra', ...PATHWAYS['Bellstrike – Umbra'] },
-  { name: 'Heavenquaker Spear', pathway: 'Bellstrike – Umbra', ...PATHWAYS['Bellstrike – Umbra'] },
-  { name: 'Heavenwill Gauntlets', pathway: 'Bellstrike – Umbra', ...PATHWAYS['Bellstrike – Umbra'] },
-  { name: 'Skygrasp Rope Dart', pathway: 'Bellstrike – Umbra', ...PATHWAYS['Bellstrike – Umbra'] },
-  // Bamboocut – Wind
-  { name: 'Infernal Twinblades', pathway: 'Bamboocut – Wind', ...PATHWAYS['Bamboocut – Wind'] },
-  { name: 'Riven Twinblades', pathway: 'Bamboocut – Wind', ...PATHWAYS['Bamboocut – Wind'] },
-  { name: 'Mortal Rope Dart', pathway: 'Bamboocut – Wind', ...PATHWAYS['Bamboocut – Wind'] },
-  { name: 'Unfettered Rope Dart', pathway: 'Bamboocut – Wind', ...PATHWAYS['Bamboocut – Wind'] },
-  { name: 'Skystrike Gauntlets', pathway: 'Bamboocut – Wind', ...PATHWAYS['Bamboocut – Wind'] },
-  // Silkbind – Jade
-  { name: 'Vernal Umbrella', pathway: 'Silkbind – Jade', ...PATHWAYS['Silkbind – Jade'] },
-  { name: 'Inkwell Fan', pathway: 'Silkbind – Jade', ...PATHWAYS['Silkbind – Jade'] },
-  { name: 'Everspring Umbrella', pathway: 'Silkbind – Jade', ...PATHWAYS['Silkbind – Jade'] },
-  { name: 'Willowbend Fan', pathway: 'Silkbind – Jade', ...PATHWAYS['Silkbind – Jade'] },
-  // Silkbind – Deluge
-  { name: 'Panacea Fan', pathway: 'Silkbind – Deluge', ...PATHWAYS['Silkbind – Deluge'] },
-  { name: 'Soulshade Umbrella', pathway: 'Silkbind – Deluge', ...PATHWAYS['Silkbind – Deluge'] },
-  { name: 'Museflow Waist Drum', pathway: 'Silkbind – Deluge', ...PATHWAYS['Silkbind – Deluge'] },
-  // Stonesplit – Might
-  { name: 'Stormbreaker Spear', pathway: 'Stonesplit – Might', ...PATHWAYS['Stonesplit – Might'] },
-  { name: 'Thundercry Blade', pathway: 'Stonesplit – Might', ...PATHWAYS['Stonesplit – Might'] },
-  { name: 'Snowparting Blade', pathway: 'Stonesplit – Might', ...PATHWAYS['Stonesplit – Might'] },
-  { name: 'Phalanxbane Blade', pathway: 'Stonesplit – Might', ...PATHWAYS['Stonesplit – Might'] },
+export const BUILTIN_PATHWAYS: PathwayDef[] = [
+  { name: 'Bellstrike Splendor', weapon1: 'Nameless Sword', weapon2: 'Nameless Spear', color: '#e8b85a' },
+  { name: 'Stonesplit Strength', weapon1: 'Phalanxbane Blade', weapon2: 'Snowparting Blade', color: '#6ca6ea' },
+  { name: 'Silkbind Jade', weapon1: 'Inkwell Fan', weapon2: 'Vernal Umbrella', color: '#58c4a6' },
+  { name: 'Bamboocut Wind', weapon1: 'Mortal Rope Dart', weapon2: 'Infernal Twinblades', color: '#c48de8' },
+  { name: 'Bellstrike Umbra', weapon1: 'Strategic Sword', weapon2: 'Heavenquaker Spear', color: '#d98a4a' },
+  { name: 'Stonesplit Might', weapon1: 'Thundercry Blade', weapon2: 'Stormbreaker Spear', color: '#82b8f5' },
+  { name: 'Silkbind Deluge', weapon1: 'Panacea Fan', weapon2: 'Soulshade Umbrella', color: '#5fc39c' },
+  { name: 'Bamboocut Dust', weapon1: 'Everspring Umbrella', weapon2: 'Unfettered Rope Dart', color: '#b17ce0' },
+  { name: 'Bamboocut Kite', weapon1: 'Heavenwill Gauntlet', weapon2: 'Skygrasp Rope Dart', color: '#d49ef0' },
+  { name: 'Silkbind Wings', weapon1: 'Willowbend Fan', weapon2: 'Museflow Waist Drum', color: '#7cd6b8' },
+  { name: 'Bamboocut Draught', weapon1: 'Skystrike Gauntlets', weapon2: 'Riven Twinblades', color: '#a573d8' },
+  { name: 'Bellstrike Bolt', weapon1: 'Trialedge Spear', weapon2: 'Peakwane Spear', color: '#f0a44b' },
 ];
 
-export const WEAPON_MAP = new Map<string, WeaponInfo>(WEAPONS.map((w) => [w.name.toLowerCase(), w]));
+export const PATHWAY_COLORS = [
+  '#e8b85a',
+  '#d98a4a',
+  '#6ca6ea',
+  '#58c4a6',
+  '#5fc39c',
+  '#c48de8',
+  '#e5566f',
+  '#82b8f5',
+];
 
-export function getWeaponInfo(name: string): WeaponInfo | undefined {
-  if (!name) return undefined;
-  return WEAPON_MAP.get(name.trim().toLowerCase());
+export function getAllPathways(customPathways: CustomPathway[] = []): PathwayDef[] {
+  const custom: PathwayDef[] = customPathways.map((cp) => ({
+    id: cp.id,
+    name: cp.name,
+    weapon1: cp.weapon1,
+    weapon2: cp.weapon2,
+    color: cp.color || '#d9a441',
+    isCustom: true,
+  }));
+  return [...BUILTIN_PATHWAYS, ...custom];
 }
 
-export function getPlayerPathway(weapon1: string, weapon2: string): { label: string; color: string } | null {
-  const w1 = getWeaponInfo(weapon1);
-  const w2 = getWeaponInfo(weapon2);
+export function getAllWeaponNames(customPathways: CustomPathway[] = [], customWeapons: string[] = []): string[] {
+  const seen = new Set<string>();
+  const list: string[] = [];
+  const add = (raw: string) => {
+    const clean = raw.trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push(clean);
+  };
+  for (const pw of BUILTIN_PATHWAYS) {
+    add(pw.weapon1);
+    add(pw.weapon2);
+  }
+  for (const cp of customPathways) {
+    add(cp.weapon1);
+    add(cp.weapon2);
+  }
+  for (const cw of customWeapons) {
+    add(cw);
+  }
+  return list;
+}
+
+export function findPathwayByName(name: string, customPathways: CustomPathway[] = []): PathwayDef | undefined {
+  const key = name.trim().toLowerCase();
+  if (!key) return undefined;
+  return getAllPathways(customPathways).find((p) => p.name.toLowerCase() === key);
+}
+
+export function getPlayerPathway(
+  weapon1: string,
+  weapon2: string,
+  customPathways: CustomPathway[] = [],
+): { label: string; color: string; isHybrid: boolean } | null {
+  const w1 = weapon1.trim().toLowerCase();
+  const w2 = weapon2.trim().toLowerCase();
+  if (!w1 && !w2) return null;
+
+  const all = getAllPathways(customPathways);
+
   if (w1 && w2) {
-    if (w1.pathway === w2.pathway) {
-      return { label: w1.pathway, color: w1.color };
+    const exact = all.find((p) => {
+      const a = p.weapon1.trim().toLowerCase();
+      const b = p.weapon2.trim().toLowerCase();
+      return (w1 === a && w2 === b) || (w1 === b && w2 === a);
+    });
+    if (exact) {
+      return { label: exact.name, color: exact.color, isHybrid: false };
     }
-    return { label: `${w1.short} / ${w2.short}`, color: w1.color };
+    return { label: 'Hybrid', color: HYBRID_COLOR, isHybrid: true };
   }
+
   const single = w1 || w2;
-  if (single) {
-    return { label: single.pathway, color: single.color };
+  const partial = all.find(
+    (p) => p.weapon1.trim().toLowerCase() === single || p.weapon2.trim().toLowerCase() === single,
+  );
+  if (partial) {
+    return { label: partial.name, color: partial.color, isHybrid: false };
   }
-  return null;
+  return { label: 'Hybrid', color: HYBRID_COLOR, isHybrid: true };
 }
