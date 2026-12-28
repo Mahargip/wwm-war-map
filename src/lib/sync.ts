@@ -166,10 +166,15 @@ export async function listAvailableRooms(): Promise<RoomSummary[]> {
   }
 }
 
+export type CursorBroadcastMessage =
+  | { clientId: string; name: string; x: number; y: number }
+  | { clientId: string; hidden: true };
+
 export interface SyncCallbacks {
   onRemoteState: (state: BoardState) => void;
   onStatusChange: (status: SyncStatus, errorMessage?: string) => void;
   onPeersChange: (peers: OnlinePeer[]) => void;
+  onRemoteCursor?: (msg: CursorBroadcastMessage) => void;
 }
 
 export class BoardSyncClient {
@@ -321,6 +326,32 @@ export class BoardSyncClient {
         }
       });
 
+      ch.on('broadcast', { event: 'cursor-move' }, (payload) => {
+        const body = payload.payload as
+          | { clientId?: unknown; name?: unknown; x?: unknown; y?: unknown; hidden?: unknown }
+          | undefined;
+        if (!body || typeof body.clientId !== 'string' || !body.clientId || body.clientId === this.clientId) {
+          return;
+        }
+        if (body.hidden === true) {
+          this.callbacks.onRemoteCursor?.({ clientId: body.clientId, hidden: true });
+          return;
+        }
+        if (
+          typeof body.x === 'number' &&
+          Number.isFinite(body.x) &&
+          typeof body.y === 'number' &&
+          Number.isFinite(body.y)
+        ) {
+          this.callbacks.onRemoteCursor?.({
+            clientId: body.clientId,
+            name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 32) : 'Guest',
+            x: Math.max(0, Math.min(1, body.x)),
+            y: Math.max(0, Math.min(1, body.y)),
+          });
+        }
+      });
+
       ch.on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'war_boards', filter: `room_id=eq.${this.roomId}` },
@@ -394,11 +425,54 @@ export class BoardSyncClient {
     if (this.broadcastChannel) return;
     this.broadcastChannel = new BroadcastChannel(`wwmops_sync_${this.roomId}`);
     this.broadcastChannel.onmessage = (event) => {
-      const next = event.data as BoardState | undefined;
+      const data = event.data as unknown;
+      if (data && typeof data === 'object' && '__cursor' in data) {
+        const body = data as { clientId?: unknown; name?: unknown; x?: unknown; y?: unknown; hidden?: unknown };
+        if (typeof body.clientId !== 'string' || !body.clientId || body.clientId === this.clientId) return;
+        if (body.hidden === true) {
+          this.callbacks.onRemoteCursor?.({ clientId: body.clientId, hidden: true });
+          return;
+        }
+        if (
+          typeof body.x === 'number' &&
+          Number.isFinite(body.x) &&
+          typeof body.y === 'number' &&
+          Number.isFinite(body.y)
+        ) {
+          this.callbacks.onRemoteCursor?.({
+            clientId: body.clientId,
+            name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 32) : 'Guest',
+            x: Math.max(0, Math.min(1, body.x)),
+            y: Math.max(0, Math.min(1, body.y)),
+          });
+        }
+        return;
+      }
+      const next = data as BoardState | undefined;
       if (next && next.updatedBy !== this.clientId) {
         this.callbacks.onRemoteState(next);
       }
     };
+  }
+
+  sendCursor(pos: { x: number; y: number } | null): void {
+    const payload: CursorBroadcastMessage = pos
+      ? {
+          clientId: this.clientId,
+          name: this.userName || 'Guest',
+          x: Number(Math.max(0, Math.min(1, pos.x)).toFixed(4)),
+          y: Number(Math.max(0, Math.min(1, pos.y)).toFixed(4)),
+        }
+      : { clientId: this.clientId, hidden: true };
+
+    this.broadcastChannel?.postMessage({ __cursor: true, ...payload });
+    if (this.channel) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'cursor-move',
+        payload,
+      });
+    }
   }
 
   pushState(state: BoardState): void {
@@ -467,6 +541,9 @@ export class BoardSyncClient {
     if (this.visibilityHandler) {
       document.removeEventListener('visibilitychange', this.visibilityHandler);
       this.visibilityHandler = null;
+    }
+    if (this.channel || this.broadcastChannel) {
+      this.sendCursor(null);
     }
     if (this.broadcastChannel) {
       this.broadcastChannel.close();

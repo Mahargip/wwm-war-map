@@ -17,6 +17,7 @@ import type {
   PlacedUnit,
   Player,
   Point,
+  RemoteCursor,
   Role,
   SyncStatus,
   TacticalMarker,
@@ -24,6 +25,7 @@ import type {
 } from '../types/board';
 import {
   DEFAULT_LABEL_STYLE,
+  DEFAULT_NOTE_STYLE,
   TEAM_COLORS,
   clampGoosePosition,
   createDefaultBoardState,
@@ -64,6 +66,18 @@ function getInitialRoom(): string {
 const DISPLAY_NAME_KEY = 'roti_display_name';
 const MAX_ACTIVITY_ENTRIES = 25;
 const MAX_REVERTIBLE_SNAPSHOTS = 15;
+const CURSOR_THROTTLE_MS = 100;
+const CURSOR_MIN_DELTA = 0.0025;
+const CURSOR_STALE_MS = 4500;
+const CURSOR_COLORS = ['#d9a441', '#6ca6ea', '#5fc39c', '#ea8066', '#c594f5', '#4dd0e1', '#f08db4', '#a7d17a'];
+
+function getCursorColor(clientId: string): string {
+  let hash = 0;
+  for (let i = 0; i < clientId.length; i++) {
+    hash = (hash * 31 + clientId.charCodeAt(i)) | 0;
+  }
+  return CURSOR_COLORS[Math.abs(hash) % CURSOR_COLORS.length];
+}
 
 function readSavedUserName(): string {
   try {
@@ -85,6 +99,10 @@ export interface BoardContextValue {
   userName: string;
   setUserName: (name: string) => void;
   peers: OnlinePeer[];
+  remoteCursors: RemoteCursor[];
+  shareCursor: boolean;
+  setShareCursor: (enabled: boolean) => void;
+  broadcastCursor: (pt: Point | null) => void;
   roomId: string;
   setRoomId: (room: string) => void;
   syncStatus: SyncStatus;
@@ -125,6 +143,7 @@ export interface BoardContextValue {
   // Markers
   addMarker: (type: MarkerType, x: number, y: number, text?: string) => TacticalMarker;
   updateMarker: (id: string, patch: Partial<Omit<TacticalMarker, 'id'>>, commitHistory?: boolean) => void;
+  duplicateMarker: (id: string) => TacticalMarker | null;
   removeMarker: (id: string) => void;
   // Drawings
   addStroke: (stroke: Omit<DrawingStroke, 'id'>) => DrawingStroke;
@@ -181,6 +200,11 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [peers, setPeers] = useState<OnlinePeer[]>(() => [
     { clientId: clientIdRef.current, name: userName || 'Guest', joinedAt: new Date().toISOString() },
   ]);
+  const [remoteCursors, setRemoteCursors] = useState<RemoteCursor[]>([]);
+  const [shareCursor, setShareCursorRaw] = useState<boolean>(false);
+  const shareCursorRef = useRef<boolean>(false);
+  const lastCursorSentAtRef = useRef<number>(0);
+  const lastCursorPtRef = useRef<Point | null>(null);
 
   const [roomId, setRoomIdRaw] = useState<string>(getInitialRoom);
   const [state, setState] = useState<BoardState>(() => createDefaultBoardState(clientIdRef.current));
@@ -222,9 +246,52 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
   }, []);
 
+  const setShareCursor = useCallback((enabled: boolean) => {
+    setShareCursorRaw(enabled);
+    shareCursorRef.current = enabled;
+    if (!enabled) {
+      lastCursorPtRef.current = null;
+      syncRef.current?.sendCursor(null);
+    }
+  }, []);
+
+  const broadcastCursor = useCallback((pt: Point | null) => {
+    if (pt === null) {
+      if (lastCursorPtRef.current !== null) {
+        lastCursorPtRef.current = null;
+        syncRef.current?.sendCursor(null);
+      }
+      return;
+    }
+    if (!shareCursorRef.current) return;
+    const now = Date.now();
+    if (now - lastCursorSentAtRef.current < CURSOR_THROTTLE_MS) return;
+    const prev = lastCursorPtRef.current;
+    if (prev && Math.abs(pt.x - prev.x) < CURSOR_MIN_DELTA && Math.abs(pt.y - prev.y) < CURSOR_MIN_DELTA) {
+      return;
+    }
+    lastCursorSentAtRef.current = now;
+    lastCursorPtRef.current = { x: pt.x, y: pt.y };
+    syncRef.current?.sendCursor(pt);
+  }, []);
+
+  useEffect(() => {
+    if (remoteCursors.length === 0) return;
+    const timer = window.setInterval(() => {
+      const cutoff = Date.now() - CURSOR_STALE_MS;
+      setRemoteCursors((prev) => {
+        const next = prev.filter((c) => c.updatedAt >= cutoff);
+        return next.length === prev.length ? prev : next;
+      });
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [remoteCursors.length]);
+
   const setRoomId = useCallback((nextRoom: string) => {
     const clean = sanitizeRoomId(nextRoom);
     setRoomIdRaw(clean);
+    setRemoteCursors([]);
+    lastCursorPtRef.current = null;
     const url = new URL(window.location.href);
     if (clean === 'main') {
       url.searchParams.delete('room');
@@ -253,6 +320,31 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       onPeersChange: (nextPeers) => {
         if (!active) return;
         setPeers(nextPeers);
+      },
+      onRemoteCursor: (msg) => {
+        if (!active) return;
+        if ('hidden' in msg) {
+          setRemoteCursors((prev) => {
+            const next = prev.filter((c) => c.clientId !== msg.clientId);
+            return next.length === prev.length ? prev : next;
+          });
+          return;
+        }
+        const entry: RemoteCursor = {
+          clientId: msg.clientId,
+          name: msg.name,
+          x: msg.x,
+          y: msg.y,
+          color: getCursorColor(msg.clientId),
+          updatedAt: Date.now(),
+        };
+        setRemoteCursors((prev) => {
+          const idx = prev.findIndex((c) => c.clientId === msg.clientId);
+          if (idx === -1) return [...prev, entry];
+          const copy = prev.slice();
+          copy[idx] = entry;
+          return copy;
+        });
       },
     });
     syncRef.current = client;
@@ -858,7 +950,14 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         type,
         x: Math.max(0.02, Math.min(0.98, x)),
         y: Math.max(0.02, Math.min(0.98, y)),
-        ...(type === 'note' ? { text: text ?? 'Tactical note...', collapsed: false } : {}),
+        ...(type === 'note'
+          ? {
+              text: text ?? 'Tactical note...',
+              collapsed: false,
+              width: DEFAULT_NOTE_STYLE.width,
+              height: DEFAULT_NOTE_STYLE.height,
+            }
+          : {}),
       };
       commit((prev) => ({ ...prev, markers: [...prev.markers, marker] }));
       return marker;
@@ -877,6 +976,23 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       );
     },
     [commit],
+  );
+
+  const duplicateMarker = useCallback(
+    (id: string): TacticalMarker | null => {
+      const target = stateRef.current.markers.find((m) => m.id === id);
+      if (!target) return null;
+      const copy: TacticalMarker = {
+        ...target,
+        id: `mk-${crypto.randomUUID().slice(0, 8)}`,
+        x: Math.min(0.97, target.x + 0.03),
+        y: Math.min(0.97, target.y + 0.03),
+      };
+      commit((prev) => ({ ...prev, markers: [...prev.markers, copy] }));
+      showToast('Duplicated marker.');
+      return copy;
+    },
+    [commit, showToast],
   );
 
   const removeMarker = useCallback(
@@ -1258,6 +1374,10 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       userName,
       setUserName,
       peers,
+      remoteCursors,
+      shareCursor,
+      setShareCursor,
+      broadcastCursor,
       roomId,
       setRoomId,
       syncStatus,
@@ -1295,6 +1415,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       clearPlacements,
       addMarker,
       updateMarker,
+      duplicateMarker,
       removeMarker,
       addStroke,
       updateStroke,
@@ -1326,6 +1447,10 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       userName,
       setUserName,
       peers,
+      remoteCursors,
+      shareCursor,
+      setShareCursor,
+      broadcastCursor,
       roomId,
       setRoomId,
       syncStatus,
@@ -1362,6 +1487,7 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       clearPlacements,
       addMarker,
       updateMarker,
+      duplicateMarker,
       removeMarker,
       addStroke,
       updateStroke,

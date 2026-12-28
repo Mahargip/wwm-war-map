@@ -5,6 +5,7 @@ import {
   HelpCircle,
   Image as ImageIcon,
   Minus,
+  MousePointer2,
   Plus,
   Redo2,
   RotateCcw,
@@ -28,6 +29,8 @@ interface WarMapPageProps {
 export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => {
   const {
     state,
+    shareCursor,
+    setShareCursor,
     canUndo,
     canRedo,
     undo,
@@ -53,6 +56,7 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [showRoleRadius, setShowRoleRadius] = useState(true);
   const [showHoverCards, setShowHoverCards] = useState(true);
+  const [showRemoteCursors, setShowRemoteCursors] = useState(true);
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const [timerOpen, setTimerOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -201,6 +205,17 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
 
           <button
             type="button"
+            className={`btn btn-sm ${shareCursor ? 'btn-active' : ''}`}
+            onClick={() => setShareCursor(!shareCursor)}
+            aria-pressed={shareCursor}
+            title="Broadcast your named cursor live on the War Map (~10 updates/sec while moving)"
+          >
+            <MousePointer2 size={13} />
+            {shareCursor ? 'Sharing Cursor' : 'Share Cursor'}
+          </button>
+
+          <button
+            type="button"
             className="btn btn-sm"
             onClick={switchSides}
             title="Switch Blue & Red sides (mirrors units, markers, and drawings)"
@@ -330,6 +345,7 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
           setPan={setPan}
           showRoleRadius={showRoleRadius}
           showHoverCards={showHoverCards}
+          showRemoteCursors={showRemoteCursors}
           selection={selection}
           setSelection={setSelection}
         />
@@ -346,6 +362,8 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
           setShowRoleRadius={setShowRoleRadius}
           showHoverCards={showHoverCards}
           setShowHoverCards={setShowHoverCards}
+          showRemoteCursors={showRemoteCursors}
+          setShowRemoteCursors={setShowRemoteCursors}
           selection={selection}
           setSelection={setSelection}
           timerOpen={timerOpen}

@@ -2,6 +2,7 @@ import React from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Copy,
   Eraser,
   Minus,
   MousePointer2,
@@ -13,7 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useBoard } from '../../context/BoardContext';
-import { MARKER_CATALOG } from '../../lib/defaultState';
+import { DEFAULT_NOTE_STYLE, MARKER_CATALOG, NOTE_THEME_PRESETS } from '../../lib/defaultState';
 import { getMarkerSvgDataUrl } from '../../lib/mapIcons';
 import type { FormationShape, GvgPhase, MarkerType, SelectionState, ToolMode } from '../../types/board';
 
@@ -32,6 +33,8 @@ interface ToolsSidebarProps {
   setShowRoleRadius: (v: boolean) => void;
   showHoverCards: boolean;
   setShowHoverCards: (v: boolean) => void;
+  showRemoteCursors: boolean;
+  setShowRemoteCursors: (v: boolean) => void;
   selection: SelectionState | null;
   setSelection: (s: SelectionState | null) => void;
   timerOpen: boolean;
@@ -51,6 +54,8 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
   setShowRoleRadius,
   showHoverCards,
   setShowHoverCards,
+  showRemoteCursors,
+  setShowRemoteCursors,
   selection,
   setSelection,
   timerOpen,
@@ -65,6 +70,7 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
     splitTeamIntoSinglePlayers,
     updatePlayer,
     updateMarker,
+    duplicateMarker,
     updateStroke,
     removePlacement,
     removeMarker,
@@ -384,21 +390,194 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
         )}
 
         {selectedMarker?.type === 'note' && (
-          <section className="dock-section" style={{ borderColor: 'rgba(255, 207, 112, 0.4)' }}>
+          <section className="dock-section" style={{ borderColor: 'rgba(217, 164, 65, 0.45)' }}>
             <div className="dock-section-title">Selected note</div>
+            <label style={{ fontSize: 11, color: 'var(--muted)' }}>
+              Title (blank hides header)
+              <input
+                className="input"
+                maxLength={60}
+                placeholder="NOTE"
+                value={selectedMarker.title !== undefined ? selectedMarker.title : DEFAULT_NOTE_STYLE.title}
+                onChange={(e) => updateMarker(selectedMarker.id, { title: e.target.value })}
+                style={{ marginTop: 3 }}
+              />
+            </label>
             <textarea
               className="textarea"
-              rows={3}
+              rows={4}
               value={selectedMarker.text ?? ''}
               onChange={(e) => updateMarker(selectedMarker.id, { text: e.target.value })}
             />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {NOTE_THEME_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="btn btn-sm"
+                  style={{
+                    padding: '0 7px',
+                    height: 24,
+                    fontSize: 11,
+                    borderColor: preset.borderColor,
+                    color: preset.textColor,
+                    background: preset.bgOpacity > 0 ? preset.bgColor : 'transparent',
+                  }}
+                  onClick={() =>
+                    updateMarker(selectedMarker.id, {
+                      bgColor: preset.bgColor,
+                      borderColor: preset.borderColor,
+                      textColor: preset.textColor,
+                      bgOpacity: preset.bgOpacity,
+                    })
+                  }
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <label style={{ fontSize: 11, color: 'var(--muted)' }}>
+              Width: <span className="num" style={{ color: 'var(--text)' }}>{selectedMarker.width ?? DEFAULT_NOTE_STYLE.width}px</span>
+              <input
+                type="range"
+                min={110}
+                max={480}
+                value={selectedMarker.width ?? DEFAULT_NOTE_STYLE.width}
+                onChange={(e) => updateMarker(selectedMarker.id, { width: Number(e.target.value) })}
+                style={{ width: '100%', marginTop: 2 }}
+              />
+            </label>
+            <label style={{ fontSize: 11, color: 'var(--muted)' }}>
+              Height: <span className="num" style={{ color: 'var(--text)' }}>{selectedMarker.height ?? DEFAULT_NOTE_STYLE.height}px</span>
+              <input
+                type="range"
+                min={56}
+                max={380}
+                value={selectedMarker.height ?? DEFAULT_NOTE_STYLE.height}
+                onChange={(e) => updateMarker(selectedMarker.id, { height: Number(e.target.value) })}
+                style={{ width: '100%', marginTop: 2 }}
+              />
+            </label>
+            <label style={{ fontSize: 11, color: 'var(--muted)' }}>
+              Font size: <span className="num" style={{ color: 'var(--text)' }}>{selectedMarker.fontSize ?? DEFAULT_NOTE_STYLE.fontSize}px</span>
+              <input
+                type="range"
+                min={9}
+                max={24}
+                value={selectedMarker.fontSize ?? DEFAULT_NOTE_STYLE.fontSize}
+                onChange={(e) => updateMarker(selectedMarker.id, { fontSize: Number(e.target.value) })}
+                style={{ width: '100%', marginTop: 2 }}
+              />
+            </label>
+            <label style={{ fontSize: 11, color: 'var(--muted)' }}>
+              Bg opacity: <span className="num" style={{ color: 'var(--text)' }}>{selectedMarker.bgOpacity ?? DEFAULT_NOTE_STYLE.bgOpacity}%</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={selectedMarker.bgOpacity ?? DEFAULT_NOTE_STYLE.bgOpacity}
+                onChange={(e) => updateMarker(selectedMarker.id, { bgOpacity: Number(e.target.value) })}
+                style={{ width: '100%', marginTop: 2 }}
+              />
+            </label>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--muted)' }}>
+                Text
+                <input
+                  type="color"
+                  value={selectedMarker.textColor ?? DEFAULT_NOTE_STYLE.textColor}
+                  onChange={(e) => updateMarker(selectedMarker.id, { textColor: e.target.value })}
+                  style={{ width: 24, height: 20, padding: 0, border: '1px solid var(--control)', borderRadius: 4, background: 'transparent' }}
+                />
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--muted)' }}>
+                Fill
+                <input
+                  type="color"
+                  value={selectedMarker.bgColor ?? DEFAULT_NOTE_STYLE.bgColor}
+                  onChange={(e) => updateMarker(selectedMarker.id, { bgColor: e.target.value })}
+                  style={{ width: 24, height: 20, padding: 0, border: '1px solid var(--control)', borderRadius: 4, background: 'transparent' }}
+                />
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--muted)' }}>
+                Border
+                <input
+                  type="color"
+                  value={selectedMarker.borderColor ?? DEFAULT_NOTE_STYLE.borderColor}
+                  onChange={(e) => updateMarker(selectedMarker.id, { borderColor: e.target.value })}
+                  style={{ width: 24, height: 20, padding: 0, border: '1px solid var(--control)', borderRadius: 4, background: 'transparent' }}
+                />
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 3 }}>
+                {(['left', 'center', 'right'] as const).map((al) => (
+                  <button
+                    key={al}
+                    type="button"
+                    className={`btn btn-sm ${(selectedMarker.textAlign ?? DEFAULT_NOTE_STYLE.textAlign) === al ? 'btn-active' : ''}`}
+                    style={{ padding: '0 7px', height: 24, fontSize: 11 }}
+                    onClick={() => updateMarker(selectedMarker.id, { textAlign: al })}
+                  >
+                    {al === 'left' ? 'L' : al === 'center' ? 'C' : 'R'}
+                  </button>
+                ))}
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={selectedMarker.bold ?? DEFAULT_NOTE_STYLE.bold}
+                  onChange={(e) => updateMarker(selectedMarker.id, { bold: e.target.checked })}
+                />
+                Bold
+              </label>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => updateMarker(selectedMarker.id, { collapsed: !selectedMarker.collapsed })}
+              >
+                {selectedMarker.collapsed ? 'Expand' : 'Collapse'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const copy = duplicateMarker(selectedMarker.id);
+                  if (copy) setSelection({ kind: 'marker', id: copy.id });
+                }}
+              >
+                <Copy size={11} /> Duplicate
+              </button>
+            </div>
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => updateMarker(selectedMarker.id, { collapsed: !selectedMarker.collapsed })}
+              onClick={() =>
+                updateMarker(selectedMarker.id, {
+                  title: DEFAULT_NOTE_STYLE.title,
+                  width: DEFAULT_NOTE_STYLE.width,
+                  height: DEFAULT_NOTE_STYLE.height,
+                  fontSize: DEFAULT_NOTE_STYLE.fontSize,
+                  textColor: DEFAULT_NOTE_STYLE.textColor,
+                  bgColor: DEFAULT_NOTE_STYLE.bgColor,
+                  borderColor: DEFAULT_NOTE_STYLE.borderColor,
+                  bgOpacity: DEFAULT_NOTE_STYLE.bgOpacity,
+                  textAlign: DEFAULT_NOTE_STYLE.textAlign,
+                  bold: DEFAULT_NOTE_STYLE.bold,
+                })
+              }
             >
-              {selectedMarker.collapsed ? 'Expand note' : 'Collapse note'}
+              Reset style
             </button>
+            <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+              Drag the bottom-right corner on the map to resize.
+            </div>
           </section>
         )}
 
@@ -412,6 +591,10 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
           <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
             <input type="checkbox" checked={showHoverCards} onChange={(e) => setShowHoverCards(e.target.checked)} />
             Player hover cards
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
+            <input type="checkbox" checked={showRemoteCursors} onChange={(e) => setShowRemoteCursors(e.target.checked)} />
+            Live cursors
           </label>
 
           <details style={{ marginTop: 4 }}>

@@ -9,6 +9,34 @@ export const DEFAULT_LABEL_STYLE: LabelStyle = {
   bold: true,
 };
 
+export const DEFAULT_NOTE_STYLE = {
+  title: 'NOTE',
+  width: 210,
+  height: 86,
+  fontSize: 12,
+  textColor: '#eef0f6',
+  bgColor: '#191610',
+  borderColor: '#d9a441',
+  bgOpacity: 92,
+  textAlign: 'left' as const,
+  bold: false,
+};
+
+export const NOTE_THEME_PRESETS: Array<{
+  id: string;
+  label: string;
+  bgColor: string;
+  borderColor: string;
+  textColor: string;
+  bgOpacity: number;
+}> = [
+  { id: 'gold', label: 'Gold', bgColor: '#191610', borderColor: '#d9a441', textColor: '#eef0f6', bgOpacity: 92 },
+  { id: 'blue', label: 'Blue', bgColor: '#121926', borderColor: '#6ca6ea', textColor: '#eaf2ff', bgOpacity: 92 },
+  { id: 'red', label: 'Red', bgColor: '#241316', borderColor: '#e5566f', textColor: '#ffeef0', bgOpacity: 92 },
+  { id: 'green', label: 'Green', bgColor: '#12211b', borderColor: '#5fc39c', textColor: '#ebfbf4', bgOpacity: 92 },
+  { id: 'clear', label: 'Clear', bgColor: '#131217', borderColor: '#d9a441', textColor: '#ffffff', bgOpacity: 0 },
+];
+
 export const MAP_WIDTH = 1430;
 export const MAP_HEIGHT = 1100;
 
@@ -366,6 +394,7 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
         }))
     : fallback.placements;
 
+  const HEX6_RE = /^#[0-9a-fA-F]{6}$/;
   const markers = Array.isArray(raw.markers)
     ? raw.markers
         .slice(0, 300)
@@ -377,6 +406,32 @@ export function normalizeBoardState(raw: Partial<BoardState> | null | undefined,
           y: clampCoord(m.y),
           ...(typeof m.text === 'string' ? { text: m.text.slice(0, 500) } : {}),
           ...(typeof m.collapsed === 'boolean' ? { collapsed: m.collapsed } : {}),
+          ...(typeof m.title === 'string' ? { title: capStr(m.title, 60) } : {}),
+          ...(typeof m.width === 'number' && Number.isFinite(m.width)
+            ? { width: Math.round(Math.max(110, Math.min(480, m.width))) }
+            : {}),
+          ...(typeof m.height === 'number' && Number.isFinite(m.height)
+            ? { height: Math.round(Math.max(56, Math.min(380, m.height))) }
+            : {}),
+          ...(typeof m.fontSize === 'number' && Number.isFinite(m.fontSize)
+            ? { fontSize: Math.round(Math.max(9, Math.min(24, m.fontSize))) }
+            : {}),
+          ...(typeof m.textColor === 'string' && HEX6_RE.test(m.textColor)
+            ? { textColor: m.textColor }
+            : {}),
+          ...(typeof m.bgColor === 'string' && HEX6_RE.test(m.bgColor)
+            ? { bgColor: m.bgColor }
+            : {}),
+          ...(typeof m.borderColor === 'string' && HEX6_RE.test(m.borderColor)
+            ? { borderColor: m.borderColor }
+            : {}),
+          ...(typeof m.bgOpacity === 'number' && Number.isFinite(m.bgOpacity)
+            ? { bgOpacity: Math.round(Math.max(0, Math.min(100, m.bgOpacity))) }
+            : {}),
+          ...(m.textAlign === 'left' || m.textAlign === 'center' || m.textAlign === 'right'
+            ? { textAlign: m.textAlign }
+            : {}),
+          ...(typeof m.bold === 'boolean' ? { bold: m.bold } : {}),
         }))
     : fallback.markers;
 

@@ -67,6 +67,16 @@ export interface TacticalMarker {
   y: number;
   text?: string;
   collapsed?: boolean;
+  title?: string;
+  width?: number;
+  height?: number;
+  fontSize?: number;
+  textColor?: string;
+  bgColor?: string;
+  borderColor?: string;
+  bgOpacity?: number;
+  textAlign?: 'left' | 'center' | 'right';
+  bold?: boolean;
 }
 
 export interface DrawingStroke {
@@ -148,6 +158,15 @@ export interface OnlinePeer {
   clientId: string;
   name: string;
   joinedAt: string;
+}
+
+export interface RemoteCursor {
+  clientId: string;
+  name: string;
+  x: number; // normalized 0..1 map coords
+  y: number; // normalized 0..1 map coords
+  color: string;
+  updatedAt: number; // epoch ms
 }
 
 export type ActivityArea = 'War Map' | 'Roster Sheet' | 'Guide' | 'Board';
