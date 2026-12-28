@@ -99,10 +99,22 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenActivit
       <div className="brand-group">
         <div className="brand-lockup" onClick={() => onNavigate('guide')} title="Go to Guide">
           <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <circle cx="16" cy="16" r="13.5" stroke="#d9a441" strokeWidth="1.6" strokeOpacity="0.85" />
-            <circle cx="16" cy="16" r="9.5" stroke="#d9a441" strokeWidth="0.9" strokeOpacity="0.35" strokeDasharray="2 2" />
-            <path d="M16 4.5L19 13.5L27.5 16L19 18.5L16 27.5L13 18.5L4.5 16L13 13.5L16 4.5Z" fill="#d9a441" fillOpacity="0.9" />
-            <circle cx="16" cy="16" r="2.2" fill="#131217" />
+            <path
+              d="M9.5 2.5H22.5L29.5 9.5V22.5L22.5 29.5H9.5L2.5 22.5V9.5Z"
+              fill="#211b10"
+              stroke="#d9a441"
+              strokeWidth="1.8"
+            />
+            <path
+              d="M10.8 5.2H21.2L26.8 10.8V21.2L21.2 26.8H10.8L5.2 21.2V10.8Z"
+              stroke="#d9a441"
+              strokeOpacity="0.28"
+              strokeWidth="0.9"
+            />
+            <path
+              d="M10 9H17.6C20.5 9 22.2 10.6 22.2 13.1C22.2 15 21.1 16.4 19.3 16.9L22.6 23H19.1L16.2 17.4H13.2V23H10V9ZM13.2 11.7V14.7H17.2C18.4 14.7 19 14.1 19 13.2C19 12.2 18.4 11.7 17.2 11.7H13.2Z"
+              fill="#f0c975"
+            />
           </svg>
           <div className="brand-wordmark">
             <span>ROTI</span>
