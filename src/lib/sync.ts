@@ -81,6 +81,91 @@ export function writeLocalBoard(roomId: string, state: BoardState): void {
   }
 }
 
+export interface RoomSummary {
+  roomId: string;
+  updatedAt: string | null;
+}
+
+function readLocalRoomSummaries(): RoomSummary[] {
+  const byId = new Map<string, string | null>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(LOCAL_BOARD_PREFIX)) continue;
+      const roomId = sanitizeRoomId(key.slice(LOCAL_BOARD_PREFIX.length));
+      let updatedAt: string | null = null;
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { updatedAt?: string };
+          if (typeof parsed.updatedAt === 'string') {
+            updatedAt = parsed.updatedAt;
+          }
+        }
+      } catch {
+        // ignore malformed local entry
+      }
+      if (!byId.has(roomId)) {
+        byId.set(roomId, updatedAt);
+      }
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  if (!byId.has('main')) {
+    byId.set('main', null);
+  }
+  return Array.from(byId.entries())
+    .map(([roomId, updatedAt]) => ({ roomId, updatedAt }))
+    .sort((a, b) => {
+      if (a.updatedAt && b.updatedAt) return b.updatedAt.localeCompare(a.updatedAt);
+      if (a.updatedAt) return -1;
+      if (b.updatedAt) return 1;
+      return a.roomId.localeCompare(b.roomId);
+    });
+}
+
+export async function listAvailableRooms(): Promise<RoomSummary[]> {
+  const config = getCloudConfig();
+  if (!config) {
+    return readLocalRoomSummaries();
+  }
+
+  try {
+    const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await client
+      .from('war_boards')
+      .select('room_id, updated_at')
+      .order('updated_at', { ascending: false })
+      .limit(50);
+
+    if (error || !data) {
+      return readLocalRoomSummaries();
+    }
+
+    const seen = new Set<string>();
+    const rooms: RoomSummary[] = [];
+    for (const row of data as Array<{ room_id?: string; updated_at?: string | null }>) {
+      if (!row.room_id) continue;
+      const cleanId = sanitizeRoomId(row.room_id);
+      if (seen.has(cleanId)) continue;
+      seen.add(cleanId);
+      rooms.push({
+        roomId: cleanId,
+        updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,
+      });
+    }
+    if (!seen.has('main')) {
+      rooms.push({ roomId: 'main', updatedAt: null });
+    }
+    return rooms;
+  } catch {
+    return readLocalRoomSummaries();
+  }
+}
+
 export interface SyncCallbacks {
   onRemoteState: (state: BoardState) => void;
   onStatusChange: (status: SyncStatus, errorMessage?: string) => void;

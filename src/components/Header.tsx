@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { BookOpen, Cloud, History, Link2, Map as MapIcon, Table2, Users } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { BookOpen, ChevronDown, Cloud, History, Link2, Map as MapIcon, Plus, RefreshCw, Table2, Users } from 'lucide-react';
 import { useBoard } from '../context/BoardContext';
+import { listAvailableRooms, sanitizeRoomId, type RoomSummary } from '../lib/sync';
 
 export type AppRoute = 'guide' | 'map' | 'roster';
 
@@ -10,17 +11,61 @@ interface HeaderProps {
   onOpenActivity: () => void;
 }
 
+function formatRoomUpdatedAt(iso: string | null): string {
+  if (!iso) return 'Default';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenActivity }) => {
   const { state, roomId, setRoomId, syncStatus, peers, clientId, showToast } = useBoard();
-  const [roomInput, setRoomInput] = useState(roomId);
+  const [roomsOpen, setRoomsOpen] = useState(false);
+  const [rooms, setRooms] = useState<RoomSummary[]>([{ roomId, updatedAt: null }]);
+  const [roomsLoading, setRoomsLoading] = useState(false);
+  const [newRoomDraft, setNewRoomDraft] = useState('');
   const [peersOpen, setPeersOpen] = useState(false);
 
-  const handleRoomCommit = () => {
-    if (roomInput.trim() && roomInput.trim() !== roomId) {
-      setRoomId(roomInput.trim());
-    } else {
-      setRoomInput(roomId);
+  const refreshRooms = useCallback(async () => {
+    setRoomsLoading(true);
+    try {
+      const list = await listAvailableRooms();
+      setRooms(list.some((r) => r.roomId === roomId) ? list : [{ roomId, updatedAt: null }, ...list]);
+    } finally {
+      setRoomsLoading(false);
     }
+  }, [roomId]);
+
+  const handleToggleRooms = () => {
+    setPeersOpen(false);
+    setRoomsOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        void refreshRooms();
+      }
+      return next;
+    });
+  };
+
+  const handleSelectRoom = (targetRoomId: string) => {
+    const clean = sanitizeRoomId(targetRoomId);
+    if (clean !== roomId) {
+      setRoomId(clean);
+    }
+    setRoomsOpen(false);
+  };
+
+  const handleCreateRoom = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newRoomDraft.trim();
+    if (!trimmed) return;
+    handleSelectRoom(trimmed);
+    setNewRoomDraft('');
   };
 
   const handleCopyShareLink = async () => {
@@ -95,21 +140,142 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenActivit
       </div>
 
       <div className="header-actions">
-        <label className="room-chip" title="Change board room (anyone with the same room URL shares the exact board)">
-          <span>Room:</span>
-          <input
-            value={roomInput}
-            onChange={(e) => setRoomInput(e.target.value)}
-            onBlur={handleRoomCommit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                handleRoomCommit();
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-            aria-label="Room ID"
-          />
-        </label>
+        {/* Room Selector Dropdown */}
+        <div className="popover-anchor">
+          <button
+            type="button"
+            className="btn"
+            onClick={handleToggleRooms}
+            title="Select or create a board room"
+            aria-expanded={roomsOpen}
+            aria-haspopup="listbox"
+          >
+            <span style={{ color: 'var(--muted)' }}>Room:</span>
+            <strong style={{ maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {roomId}
+            </strong>
+            <ChevronDown size={13} style={{ color: 'var(--muted)' }} />
+          </button>
+          {roomsOpen && (
+            <div className="popover-menu" style={{ minWidth: 260 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <strong style={{ fontSize: 12 }} className="num">
+                  Rooms ({rooms.length})
+                </strong>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void refreshRooms()}
+                  disabled={roomsLoading}
+                  title="Refresh available rooms"
+                  aria-label="Refresh available rooms"
+                >
+                  <RefreshCw size={12} />
+                </button>
+              </div>
+
+              <div
+                role="listbox"
+                aria-label="Available rooms"
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
+                  maxHeight: 220,
+                  overflowY: 'auto',
+                  marginBottom: 10,
+                }}
+              >
+                {roomsLoading && rooms.length === 0 ? (
+                  <div style={{ padding: '8px 6px', fontSize: 12, color: 'var(--muted)' }}>Loading rooms…</div>
+                ) : (
+                  rooms.map((r) => {
+                    const isActive = r.roomId === roomId;
+                    return (
+                      <button
+                        key={r.roomId}
+                        type="button"
+                        role="option"
+                        aria-selected={isActive}
+                        onClick={() => handleSelectRoom(r.roomId)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          width: '100%',
+                          padding: '6px 8px',
+                          background: isActive ? 'var(--raised)' : 'transparent',
+                          border: 'none',
+                          borderLeft: isActive ? '2px solid var(--accent)' : '2px solid transparent',
+                          borderRadius: 4,
+                          color: 'var(--text)',
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                          fontSize: 12.5,
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            minWidth: 0,
+                          }}
+                        >
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: isActive ? 600 : 400 }}>
+                            {r.roomId}
+                          </span>
+                          {isActive && (
+                            <span style={{ fontSize: 10.5, color: 'var(--accent)', fontWeight: 600, flexShrink: 0 }}>
+                              Active
+                            </span>
+                          )}
+                        </span>
+                        <span className="num" style={{ fontSize: 11, color: 'var(--muted)', flexShrink: 0 }}>
+                          {formatRoomUpdatedAt(r.updatedAt)}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              <form
+                onSubmit={handleCreateRoom}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  paddingTop: 8,
+                  borderTop: '1px solid var(--border)',
+                }}
+              >
+                <input
+                  value={newRoomDraft}
+                  onChange={(e) => setNewRoomDraft(e.target.value)}
+                  placeholder="New room name…"
+                  aria-label="New room name"
+                  maxLength={48}
+                  style={{
+                    width: '100%',
+                    padding: '6px 8px',
+                    fontSize: 12.5,
+                    background: 'var(--ground)',
+                    border: '1px solid var(--control)',
+                    borderRadius: 4,
+                    color: 'var(--text)',
+                    outline: 'none',
+                  }}
+                />
+                <button type="submit" className="btn btn-gold btn-sm" style={{ justifyContent: 'center' }} disabled={!newRoomDraft.trim()}>
+                  <Plus size={12} />
+                  Join / Create
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
 
         <button type="button" className="btn" onClick={handleCopyShareLink} title="Copy link to share with friends">
           <Link2 size={13} />
@@ -126,7 +292,10 @@ export const Header: React.FC<HeaderProps> = ({ route, onNavigate, onOpenActivit
           <button
             type="button"
             className="btn"
-            onClick={() => setPeersOpen((v) => !v)}
+            onClick={() => {
+              setRoomsOpen(false);
+              setPeersOpen((v) => !v);
+            }}
             title="Show participants currently in this room"
           >
             <Users size={13} />
