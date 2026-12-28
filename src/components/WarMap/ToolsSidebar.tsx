@@ -1,0 +1,457 @@
+import React from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Eraser,
+  Minus,
+  MousePointer2,
+  MoveUpRight,
+  Pencil,
+  Plus,
+  Timer,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { useBoard } from '../../context/BoardContext';
+import { MARKER_CATALOG } from '../../lib/defaultState';
+import type { FormationShape, GvgPhase, MarkerType, SelectionState, ToolMode } from '../../types/board';
+
+const PHASES: GvgPhase[] = [0, 5, 10, 15, 20, 25];
+
+interface ToolsSidebarProps {
+  tool: ToolMode;
+  setTool: (t: ToolMode) => void;
+  activeMarker: MarkerType;
+  setActiveMarker: (m: MarkerType) => void;
+  inkColor: string;
+  setInkColor: (c: string) => void;
+  inkWidth: number;
+  setInkWidth: (w: number) => void;
+  showRoleRadius: boolean;
+  setShowRoleRadius: (v: boolean) => void;
+  showHoverCards: boolean;
+  setShowHoverCards: (v: boolean) => void;
+  selection: SelectionState | null;
+  setSelection: (s: SelectionState | null) => void;
+  timerOpen: boolean;
+  onToggleTimer: () => void;
+}
+
+export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
+  tool,
+  setTool,
+  activeMarker,
+  setActiveMarker,
+  inkColor,
+  setInkColor,
+  inkWidth,
+  setInkWidth,
+  showRoleRadius,
+  setShowRoleRadius,
+  showHoverCards,
+  setShowHoverCards,
+  selection,
+  setSelection,
+  timerOpen,
+  onToggleTimer,
+}) => {
+  const {
+    state,
+    quickPopulateEnemies,
+    setPlacementShape,
+    splitEnemyMember,
+    splitTeamPlayerOut,
+    splitTeamIntoSinglePlayers,
+    updatePlayer,
+    updateMarker,
+    updateStroke,
+    removePlacement,
+    removeMarker,
+    removeStroke,
+    clearDrawings,
+    clearPlacements,
+    toggleObjectiveLayer,
+    setGvgPhase,
+  } = useBoard();
+
+  const [collapsed, setCollapsed] = React.useState(false);
+  const [selectedSplitId, setSelectedSplitId] = React.useState<string>('');
+
+  const selectedPlacement =
+    selection?.kind === 'placement' ? state.placements.find((p) => p.id === selection.id) : undefined;
+  const selectedMarker =
+    selection?.kind === 'marker' ? state.markers.find((m) => m.id === selection.id) : undefined;
+  const selectedStroke =
+    selection?.kind === 'stroke' ? state.strokes.find((s) => s.id === selection.id) : undefined;
+
+  const selectedPlayer =
+    selectedPlacement?.kind === 'player'
+      ? state.players.find((p) => p.id === selectedPlacement.refId)
+      : undefined;
+
+  const selectedTeamMembers =
+    selectedPlacement?.kind === 'team'
+      ? state.players.filter((p) => p.teamId === selectedPlacement.refId)
+      : [];
+
+  const handleDeleteSelected = () => {
+    if (!selection) return;
+    if (selection.kind === 'placement') removePlacement(selection.id);
+    if (selection.kind === 'marker') removeMarker(selection.id);
+    if (selection.kind === 'stroke') removeStroke(selection.id);
+    setSelection(null);
+  };
+
+  const phaseIdx = PHASES.indexOf(state.gvgPhase);
+  const stepPhase = (delta: number) => {
+    const nextIdx = Math.max(0, Math.min(PHASES.length - 1, (phaseIdx === -1 ? 0 : phaseIdx) + delta));
+    setGvgPhase(PHASES[nextIdx]);
+  };
+
+  if (collapsed) {
+    return (
+      <aside className="dock right collapsed">
+        <button
+          type="button"
+          className="btn btn-icon"
+          style={{ marginTop: 8, border: 'none', background: 'transparent' }}
+          onClick={() => setCollapsed(false)}
+          title="Expand Map tools"
+        >
+          <ChevronLeft size={15} />
+        </button>
+        <div className="vertical-label" onClick={() => setCollapsed(false)}>
+          Map tools
+        </div>
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="dock right">
+      <div className="dock-header">
+        <span className="dock-title">Map tools</span>
+        <button
+          type="button"
+          className="btn btn-icon"
+          style={{ border: 'none', background: 'transparent', width: 22, height: 22, minWidth: 22 }}
+          onClick={() => setCollapsed(true)}
+          title="Collapse panel"
+        >
+          <ChevronRight size={14} />
+        </button>
+      </div>
+
+      <div className="dock-body">
+        {/* Drawing Mode */}
+        <section className="dock-section">
+          <div className="dock-section-title">Tool mode</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${tool === 'select' ? 'btn-active' : ''}`}
+              onClick={() => setTool('select')}
+              title="Select or pan (Esc)"
+            >
+              <MousePointer2 size={12} /> Select
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${tool === 'freehand' ? 'btn-active' : ''}`}
+              onClick={() => setTool('freehand')}
+              title="Freehand draw (D)"
+            >
+              <Pencil size={12} /> Draw
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${tool === 'arrow' ? 'btn-active' : ''}`}
+              onClick={() => setTool('arrow')}
+              title="Draw arrow"
+            >
+              <MoveUpRight size={12} /> Arrow
+            </button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text-muted)', flex: 1 }}>
+              Ink
+              <input
+                type="color"
+                value={inkColor}
+                onChange={(e) => setInkColor(e.target.value)}
+                style={{ width: 28, height: 22, padding: 0, border: '1px solid var(--border)', borderRadius: 4, background: 'transparent' }}
+              />
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text-muted)' }}>
+              Width
+              <input
+                type="number"
+                className="input"
+                min={1}
+                max={20}
+                value={inkWidth}
+                onChange={(e) => setInkWidth(Math.max(1, Math.min(20, Number(e.target.value) || 3)))}
+                style={{ width: 52, padding: '3px 6px' }}
+              />
+            </label>
+          </div>
+        </section>
+
+        {/* Marker Palette */}
+        <section className="dock-section">
+          <div className="dock-section-title">
+            <span>Markers (13)</span>
+            <span style={{ fontWeight: 400, color: 'var(--text-dim)', textTransform: 'none' }}>click or drag</span>
+          </div>
+          <div className="marker-grid">
+            {MARKER_CATALOG.map((m) => (
+              <button
+                key={m.type}
+                type="button"
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('application/x-wwm-marker', m.type);
+                }}
+                className={`marker-btn ${tool === 'marker' && activeMarker === m.type ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveMarker(m.type);
+                  setTool('marker');
+                }}
+                title={m.label}
+              >
+                <span
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: '50%',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 9,
+                    fontWeight: 700,
+                    background: m.bg,
+                    color: m.color,
+                    border: `1px solid ${m.color}`,
+                  }}
+                >
+                  {m.shortLabel.slice(0, 2)}
+                </span>
+                <span style={{ lineHeight: 1.1 }}>{m.label.replace('Enemy ', 'E. ')}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Quick Populate */}
+        <button type="button" className="btn btn-gold" onClick={quickPopulateEnemies}>
+          <Users size={13} /> Quick Populate Enemy Team
+        </button>
+
+        {/* Contextual Selection Inspector */}
+        {selectedStroke && (
+          <section className="dock-section" style={{ borderColor: 'rgba(255, 207, 112, 0.4)' }}>
+            <div className="dock-section-title">Selected {selectedStroke.kind}</div>
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
+              <span>Colour</span>
+              <input
+                type="color"
+                value={selectedStroke.color}
+                onChange={(e) => updateStroke(selectedStroke.id, { color: e.target.value })}
+                style={{ width: 32, height: 22, padding: 0, border: '1px solid var(--border)' }}
+              />
+            </label>
+          </section>
+        )}
+
+        {selectedPlayer && (
+          <section className="dock-section" style={{ borderColor: 'rgba(255, 207, 112, 0.4)' }}>
+            <div className="dock-section-title">Selected player: {selectedPlayer.name}</div>
+            <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>Assign to team</label>
+            <select
+              className="select"
+              value={selectedPlayer.teamId ?? ''}
+              onChange={(e) => updatePlayer(selectedPlayer.id, { teamId: e.target.value || null })}
+            >
+              <option value="">Unassigned</option>
+              {state.teams.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+          </section>
+        )}
+
+        {selectedPlacement && (selectedPlacement.kind === 'team' || selectedPlacement.kind === 'enemy_group') && (
+          <section className="dock-section" style={{ borderColor: 'rgba(255, 207, 112, 0.4)' }}>
+            <div className="dock-section-title">
+              Formation: {selectedPlacement.label}
+            </div>
+            <div>
+              <label style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Shape</label>
+              <select
+                className="select"
+                value={selectedPlacement.shape ?? 'round'}
+                onChange={(e) => setPlacementShape(selectedPlacement.id, e.target.value as FormationShape)}
+              >
+                <option value="triangle">Triangle</option>
+                <option value="round">Round</option>
+                <option value="clumped">Clumped up</option>
+              </select>
+            </div>
+            {selectedPlacement.kind === 'enemy_group' && selectedPlacement.enemyMembers && (
+              <>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  {selectedPlacement.enemyMembers.length} enemies ·{' '}
+                  {selectedPlacement.enemyMembers.filter((m) => m.role === 'healer').length} Healer
+                </div>
+                {selectedPlacement.enemyMembers.length > 1 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => splitEnemyMember(selectedPlacement.id, selectedPlacement.enemyMembers![0].id)}
+                  >
+                    Split 1 member out
+                  </button>
+                )}
+              </>
+            )}
+            {selectedPlacement.kind === 'team' && selectedTeamMembers.length > 0 && (
+              <>
+                <div style={{ display: 'flex', gap: 5 }}>
+                  <select
+                    className="select"
+                    value={selectedSplitId}
+                    onChange={(e) => setSelectedSplitId(e.target.value)}
+                  >
+                    <option value="">Pick member…</option>
+                    {selectedTeamMembers.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name} ({m.role})</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={!selectedSplitId}
+                    onClick={() => {
+                      if (selectedSplitId) {
+                        splitTeamPlayerOut(selectedPlacement.id, selectedSplitId);
+                        setSelectedSplitId('');
+                      }
+                    }}
+                  >
+                    Split
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => splitTeamIntoSinglePlayers(selectedPlacement.id)}
+                >
+                  Split into solo players
+                </button>
+              </>
+            )}
+          </section>
+        )}
+
+        {selectedMarker?.type === 'note' && (
+          <section className="dock-section" style={{ borderColor: 'rgba(255, 207, 112, 0.4)' }}>
+            <div className="dock-section-title">Selected note</div>
+            <textarea
+              className="textarea"
+              rows={3}
+              value={selectedMarker.text ?? ''}
+              onChange={(e) => updateMarker(selectedMarker.id, { text: e.target.value })}
+            />
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => updateMarker(selectedMarker.id, { collapsed: !selectedMarker.collapsed })}
+            >
+              {selectedMarker.collapsed ? 'Expand note' : 'Collapse note'}
+            </button>
+          </section>
+        )}
+
+        {/* Display Toggles */}
+        <section className="dock-section">
+          <div className="dock-section-title">Display</div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
+            <input type="checkbox" checked={showRoleRadius} onChange={(e) => setShowRoleRadius(e.target.checked)} />
+            Role radius
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
+            <input type="checkbox" checked={showHoverCards} onChange={(e) => setShowHoverCards(e.target.checked)} />
+            Player hover cards
+          </label>
+        </section>
+
+        {/* GvG Phase Overlay */}
+        <section className="dock-section">
+          <div className="dock-section-title">GvG phase</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <button type="button" className="btn btn-icon" onClick={() => stepPhase(-1)} disabled={phaseIdx <= 0} aria-label="Previous phase">
+              <Minus size={13} />
+            </button>
+            <strong style={{ fontFamily: 'var(--font-mono)', color: state.gvgPhase === 0 ? 'var(--text-muted)' : 'var(--gold)' }}>
+              {state.gvgPhase === 0 ? 'Off' : `${state.gvgPhase} min`}
+            </strong>
+            <button type="button" className="btn btn-icon" onClick={() => stepPhase(1)} disabled={phaseIdx === PHASES.length - 1} aria-label="Next phase">
+              <Plus size={13} />
+            </button>
+          </div>
+        </section>
+
+        {/* Jungle Timer */}
+        <button type="button" className={`btn ${timerOpen ? 'btn-active' : ''}`} onClick={onToggleTimer}>
+          <Timer size={13} /> Jungle timer
+          <span style={{ fontSize: 10, opacity: 0.7 }}>[Experimental]</span>
+        </button>
+
+        {/* Battlefield Objectives */}
+        <section className="dock-section">
+          <div className="dock-section-title">Battlefield Objectives</div>
+          {(
+            [
+              ['bosses', 'Bosses (2 NW/SE)'],
+              ['outposts', 'Outposts (2 NE/SW)'],
+              ['towers', 'Towers (6)'],
+              ['jungleMobs', 'Jungle mobs (8)'],
+              ['trees', 'Trees (draggable)'],
+              ['geese', 'Geese (base-bound)'],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={state.objectives[key]}
+                onChange={() => toggleObjectiveLayer(key)}
+              />
+              {label}
+            </label>
+          ))}
+        </section>
+
+        {/* Cleanup */}
+        <section className="dock-section">
+          <div className="dock-section-title">Cleanup</div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={clearDrawings}>
+              <Eraser size={12} /> Clear drawings
+            </button>
+            <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={clearPlacements}>
+              Clear markers
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-danger"
+            disabled={!selection}
+            onClick={handleDeleteSelected}
+          >
+            <Trash2 size={12} /> Remove selected
+          </button>
+        </section>
+      </div>
+    </aside>
+  );
+};

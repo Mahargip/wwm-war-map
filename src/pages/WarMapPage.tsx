@@ -1,0 +1,325 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Bookmark,
+  HelpCircle,
+  Image as ImageIcon,
+  Minus,
+  Plus,
+  Redo2,
+  RotateCcw,
+  Save,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
+import { useBoard } from '../context/BoardContext';
+import { MAP_PRESETS } from '../lib/defaultState';
+import { RosterSidebar } from '../components/WarMap/RosterSidebar';
+import { BattlefieldCanvas } from '../components/WarMap/BattlefieldCanvas';
+import { ToolsSidebar } from '../components/WarMap/ToolsSidebar';
+import { JungleTimer } from '../components/WarMap/JungleTimer';
+import { HelpModal } from '../components/WarMap/HelpModal';
+import type { MarkerType, SelectionState, ToolMode } from '../types/board';
+
+interface WarMapPageProps {
+  onOpenRosterSheet: () => void;
+}
+
+export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => {
+  const {
+    state,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
+    addMarker,
+    removePlacement,
+    removeMarker,
+    removeStroke,
+    setMapPreset,
+    setCustomMap,
+    saveStrategySlot,
+    loadStrategySlot,
+    deleteStrategySlot,
+    showToast,
+  } = useBoard();
+
+  const [tool, setTool] = useState<ToolMode>('select');
+  const [activeMarker, setActiveMarker] = useState<MarkerType>('attack');
+  const [inkColor, setInkColor] = useState('#ffcf70');
+  const [inkWidth, setInkWidth] = useState(3);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [showRoleRadius, setShowRoleRadius] = useState(true);
+  const [showHoverCards, setShowHoverCards] = useState(true);
+  const [selection, setSelection] = useState<SelectionState | null>(null);
+  const [timerOpen, setTimerOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [slotsOpen, setSlotsOpen] = useState(false);
+  const [slotNameDraft, setSlotNameDraft] = useState('');
+  const mapUploadRef = useRef<HTMLInputElement>(null);
+
+  // Global keyboard shortcuts matching wwmops.app
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+      if (inInput) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (e.key === '?') {
+        e.preventDefault();
+        setHelpOpen((v) => !v);
+      } else if (e.key.toLowerCase() === 'd') {
+        setTool((prev) => (prev === 'freehand' ? 'select' : 'freehand'));
+      } else if (e.key.toLowerCase() === 'o') {
+        const created = addMarker('attack', 0.5, 0.5);
+        setSelection({ kind: 'marker', id: created.id });
+        showToast('Placed Attack objective marker.');
+      } else if (e.key === 'Escape') {
+        setTool('select');
+        setSelection(null);
+        setHelpOpen(false);
+        setSlotsOpen(false);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection) {
+        e.preventDefault();
+        if (selection.kind === 'placement') removePlacement(selection.id);
+        if (selection.kind === 'marker') removeMarker(selection.id);
+        if (selection.kind === 'stroke') removeStroke(selection.id);
+        setSelection(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undo, redo, addMarker, removePlacement, removeMarker, removeStroke, selection, showToast]);
+
+  const handleUploadCustomMap = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        // Compress slightly so cloud sync payload stays fast
+        const maxDim = 1600;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          setCustomMap(canvas.toDataURL('image/jpeg', 0.84));
+        }
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  return (
+    <div className="war-map-page">
+      <div className="map-toolbar">
+        <div className="toolbar-group">
+          <span className="toolbar-title">War Map</span>
+          <button type="button" className="btn btn-icon" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)">
+            <Undo2 size={14} />
+          </button>
+          <button type="button" className="btn btn-icon" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
+            <Redo2 size={14} />
+          </button>
+          <div className="zoom-group">
+            <button type="button" onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))} title="Zoom out">
+              <Minus size={13} />
+            </button>
+            <span className="zoom-readout">{Math.round(zoom * 100)}%</span>
+            <button type="button" onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.15).toFixed(2))))} title="Zoom in">
+              <Plus size={13} />
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              setZoom(1);
+              setPan({ x: 0, y: 0 });
+            }}
+            title="Reset zoom and pan"
+          >
+            <RotateCcw size={12} /> Reset
+          </button>
+        </div>
+
+        <div className="toolbar-group">
+          <div
+            style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden', background: 'var(--bg-card)' }}
+            role="group"
+            aria-label="Map style switcher"
+          >
+            {MAP_PRESETS.map((preset) => {
+              const isActive = !state.customMapDataUrl && state.mapPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`btn btn-sm ${isActive ? 'btn-active' : ''}`}
+                  style={{ border: 'none', borderRadius: 0 }}
+                  onClick={() => setMapPreset(preset.id)}
+                  title={`Switch map to ${preset.label}`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <input
+            ref={mapUploadRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={handleUploadCustomMap}
+          />
+          <button type="button" className="btn btn-sm" onClick={() => mapUploadRef.current?.click()}>
+            <ImageIcon size={13} /> Upload Map
+          </button>
+          {state.customMapDataUrl && (
+            <button type="button" className="btn btn-sm btn-danger" onClick={() => setCustomMap(null)}>
+              Reset Map
+            </button>
+          )}
+
+          {/* 5 Saved Strategy Slots */}
+          <div className="popover-anchor">
+            <button type="button" className="btn btn-sm btn-gold" onClick={() => setSlotsOpen((v) => !v)}>
+              <Bookmark size={13} /> Saved strategies ({state.strategySlots.length}/5)
+            </button>
+            {slotsOpen && (
+              <div className="popover-menu">
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--gold-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
+                  Strategy Slots (Synced)
+                </div>
+                <input
+                  className="input"
+                  placeholder="Optional label before saving…"
+                  value={slotNameDraft}
+                  onChange={(e) => setSlotNameDraft(e.target.value)}
+                  style={{ marginBottom: 8 }}
+                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {[1, 2, 3, 4, 5].map((slot) => {
+                    const entry = state.strategySlots.find((s) => s.slot === slot);
+                    return (
+                      <div
+                        key={slot}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                          padding: '6px 8px',
+                          borderRadius: 6,
+                          background: 'var(--bg-card)',
+                          border: '1px solid var(--border)',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            Slot {slot}: {entry ? entry.name : <span style={{ color: 'var(--text-dim)', fontWeight: 400 }}>Empty</span>}
+                          </div>
+                          {entry && (
+                            <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                              {new Date(entry.updatedAt).toLocaleString()}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            saveStrategySlot(slot, slotNameDraft || entry?.name || `Strategy ${slot}`);
+                            setSlotNameDraft('');
+                          }}
+                          title="Save current board to slot"
+                        >
+                          <Save size={11} />
+                        </button>
+                        {entry && (
+                          <>
+                            <button type="button" className="btn btn-sm btn-gold" onClick={() => loadStrategySlot(slot)}>
+                              Load
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger"
+                              style={{ padding: '3px 5px' }}
+                              onClick={() => deleteStrategySlot(slot)}
+                              title="Clear slot"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button type="button" className="btn btn-sm" onClick={() => setHelpOpen(true)}>
+            <HelpCircle size={13} /> Help
+          </button>
+        </div>
+      </div>
+
+      <main className="map-workspace">
+        <RosterSidebar onOpenRosterSheet={onOpenRosterSheet} />
+        <BattlefieldCanvas
+          tool={tool}
+          setTool={setTool}
+          activeMarker={activeMarker}
+          inkColor={inkColor}
+          inkWidth={inkWidth}
+          zoom={zoom}
+          setZoom={setZoom}
+          pan={pan}
+          setPan={setPan}
+          showRoleRadius={showRoleRadius}
+          showHoverCards={showHoverCards}
+          selection={selection}
+          setSelection={setSelection}
+        />
+        <ToolsSidebar
+          tool={tool}
+          setTool={setTool}
+          activeMarker={activeMarker}
+          setActiveMarker={setActiveMarker}
+          inkColor={inkColor}
+          setInkColor={setInkColor}
+          inkWidth={inkWidth}
+          setInkWidth={setInkWidth}
+          showRoleRadius={showRoleRadius}
+          setShowRoleRadius={setShowRoleRadius}
+          showHoverCards={showHoverCards}
+          setShowHoverCards={setShowHoverCards}
+          selection={selection}
+          setSelection={setSelection}
+          timerOpen={timerOpen}
+          onToggleTimer={() => setTimerOpen((v) => !v)}
+        />
+      </main>
+
+      {timerOpen && <JungleTimer onClose={() => setTimerOpen(false)} />}
+      {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
+    </div>
+  );
+};

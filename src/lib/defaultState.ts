@@ -1,0 +1,241 @@
+import type { BoardSnapshot, BoardState, MapPreset, MarkerMeta, PlacedUnit, Point, Role, Team } from '../types/board';
+
+export const MAP_WIDTH = 1430;
+export const MAP_HEIGHT = 1100;
+
+export const MAP_PRESETS: { id: MapPreset; label: string; src: string }[] = [
+  { id: 'arena-dark', label: 'Arena (Dark)', src: '/art/arena-classic.jpg' },
+  { id: 'arena-classic', label: 'Arena (Classic)', src: '/art/arena-classic.jpg' },
+];
+
+export const DEFAULT_MAP_SRC = MAP_PRESETS[0].src;
+
+export function getMapPresetSrc(preset: MapPreset | undefined): string {
+  return MAP_PRESETS.find((p) => p.id === preset)?.src ?? DEFAULT_MAP_SRC;
+}
+
+export const TEAM_COLORS = [
+  '#5fa8ff',
+  '#ffcf70',
+  '#59d39c',
+  '#d28aff',
+  '#ff8a65',
+  '#4dd0e1',
+  '#f48fb1',
+  '#aed581',
+];
+
+export const ROLE_META: Record<Role, { label: string; color: string; bg: string; ring: string }> = {
+  Tank: { label: 'Tank', color: '#78b8ff', bg: 'rgba(65, 134, 224, 0.22)', ring: 'rgba(95, 168, 255, 0.25)' },
+  DPS: { label: 'DPS', color: '#ff8a6e', bg: 'rgba(229, 98, 72, 0.22)', ring: 'rgba(255, 122, 92, 0.24)' },
+  Healer: { label: 'Healer', color: '#69e0a3', bg: 'rgba(62, 196, 125, 0.22)', ring: 'rgba(89, 211, 156, 0.25)' },
+};
+
+export const MARKER_CATALOG: MarkerMeta[] = [
+  { type: 'attack', label: 'Attack', shortLabel: 'ATK', group: 'command', color: '#ff7d66', bg: '#3b1e1b' },
+  { type: 'defend', label: 'Defend', shortLabel: 'DEF', group: 'command', color: '#74b9ff', bg: '#192a3d' },
+  { type: 'hold', label: 'Hold', shortLabel: 'HLD', group: 'command', color: '#ffcf70', bg: '#382e18' },
+  { type: 'danger', label: 'Danger', shortLabel: 'DGR', group: 'command', color: '#ff5252', bg: '#3a1618' },
+  { type: 'yes', label: 'Yes', shortLabel: 'YES', group: 'command', color: '#5be09d', bg: '#173324' },
+  { type: 'no', label: 'No', shortLabel: 'NO', group: 'command', color: '#ff6b78', bg: '#381a1e' },
+  { type: 'enemy_dps', label: 'Enemy DPS / Tank', shortLabel: 'ED', group: 'enemy', color: '#ff5d5d', bg: '#3a1414' },
+  { type: 'enemy_healer', label: 'Enemy Healer', shortLabel: 'EH', group: 'enemy', color: '#63e39c', bg: '#133020' },
+  { type: 'tank', label: 'Tank', shortLabel: 'TNK', group: 'role', color: '#78b8ff', bg: '#182b42' },
+  { type: 'dps', label: 'DPS', shortLabel: 'DPS', group: 'role', color: '#ff8a6e', bg: '#3d201a' },
+  { type: 'healer', label: 'Healer', shortLabel: 'HLR', group: 'role', color: '#69e0a3', bg: '#183626' },
+  { type: 'enemy_group', label: 'Enemy group', shortLabel: 'E5', group: 'enemy', color: '#ff7566', bg: '#361918' },
+  { type: 'note', label: 'Note', shortLabel: 'NT', group: 'note', color: '#ffcf70', bg: '#272318' },
+];
+
+export const MARKER_MAP = new Map<string, MarkerMeta>(MARKER_CATALOG.map((m) => [m.type, m]));
+
+// Calibrated static objective positions (normalized 0..1) matching the WWM GvG Fortress-City Arena
+export const BOSS_POINTS: { id: string; label: string; x: number; y: number }[] = [
+  { id: 'boss-north', label: 'North Boss', x: 0.42, y: 0.128 },
+  { id: 'boss-south', label: 'South Boss', x: 0.576, y: 0.873 },
+];
+
+export const OUTPOST_POINTS: { id: string; label: string; x: number; y: number }[] = [
+  { id: 'outpost-north', label: 'North Outpost', x: 0.576, y: 0.128 },
+  { id: 'outpost-south', label: 'South Outpost', x: 0.424, y: 0.873 },
+];
+
+export const TOWER_POINTS: { id: string; side: 'blue' | 'red'; label: string; x: number; y: number }[] = [
+  { id: 'r-top', side: 'red', label: 'Red Top Tower', x: 0.388, y: 0.335 },
+  { id: 'r-mid', side: 'red', label: 'Red Mid Tower', x: 0.388, y: 0.498 },
+  { id: 'r-bot', side: 'red', label: 'Red Bot Tower', x: 0.388, y: 0.672 },
+  { id: 'b-top', side: 'blue', label: 'Blue Top Tower', x: 0.606, y: 0.335 },
+  { id: 'b-mid', side: 'blue', label: 'Blue Mid Tower', x: 0.606, y: 0.498 },
+  { id: 'b-bot', side: 'blue', label: 'Blue Bot Tower', x: 0.606, y: 0.672 },
+];
+
+export const JUNGLE_MOB_POINTS: { id: string; side: 'west' | 'east'; x: number; y: number }[] = [
+  { id: 'jw-1', side: 'west', x: 0.362, y: 0.426 },
+  { id: 'jw-2', side: 'west', x: 0.438, y: 0.426 },
+  { id: 'jw-3', side: 'west', x: 0.362, y: 0.572 },
+  { id: 'jw-4', side: 'west', x: 0.433, y: 0.61 },
+  { id: 'je-1', side: 'east', x: 0.562, y: 0.388 },
+  { id: 'je-2', side: 'east', x: 0.629, y: 0.426 },
+  { id: 'je-3', side: 'east', x: 0.556, y: 0.572 },
+  { id: 'je-4', side: 'east', x: 0.629, y: 0.572 },
+];
+
+// West (Red) / East (Blue) base courtyard bounding boxes for Geese
+export const RED_BASE_BOUNDS = { minX: 0.14, maxX: 0.24, minY: 0.42, maxY: 0.58 };
+export const BLUE_BASE_BOUNDS = { minX: 0.76, maxX: 0.86, minY: 0.42, maxY: 0.58 };
+
+export function clampGoosePosition(side: 'blue' | 'red', p: Point): Point {
+  const b = side === 'blue' ? BLUE_BASE_BOUNDS : RED_BASE_BOUNDS;
+  return {
+    x: Math.max(b.minX, Math.min(b.maxX, p.x)),
+    y: Math.max(b.minY, Math.min(b.maxY, p.y)),
+  };
+}
+
+export const QUICK_POPULATE_ENEMIES: { refId: string; label: string; x: number; y: number }[] = [
+  { refId: 'enemy-q1', label: 'Enemy 1', x: 0.34, y: 0.3 },
+  { refId: 'enemy-q2', label: 'Enemy 2', x: 0.34, y: 0.5 },
+  { refId: 'enemy-q3', label: 'Enemy 3', x: 0.34, y: 0.7 },
+  { refId: 'enemy-q4', label: 'Enemy 4', x: 0.455, y: 0.355 },
+  { refId: 'enemy-q5', label: 'Enemy 5', x: 0.455, y: 0.645 },
+  { refId: 'enemy-q6', label: 'Enemy 6', x: 0.255, y: 0.5 },
+];
+
+export function createEnemyMembers(): { id: string; role: 'dps' | 'healer' }[] {
+  return [
+    { id: crypto.randomUUID(), role: 'dps' },
+    { id: crypto.randomUUID(), role: 'dps' },
+    { id: crypto.randomUUID(), role: 'dps' },
+    { id: crypto.randomUUID(), role: 'dps' },
+    { id: crypto.randomUUID(), role: 'healer' },
+  ];
+}
+
+export function createEnemyPlacement(x: number, y: number, refId?: string, label = 'Enemy 5'): PlacedUnit {
+  return {
+    id: crypto.randomUUID(),
+    kind: 'enemy_group',
+    refId: refId ?? `enemy-${crypto.randomUUID().slice(0, 6)}`,
+    label,
+    x,
+    y,
+    shape: 'round',
+    enemyMembers: createEnemyMembers(),
+  };
+}
+
+export function createDefaultSnapshot(): BoardSnapshot {
+  const teams: Team[] = [
+    { id: 'team-1', name: 'Team 1 — Vanguard', color: '#5fa8ff' },
+    { id: 'team-2', name: 'Team 2 — Flank', color: '#ffcf70' },
+  ];
+
+  return {
+    teams,
+    players: [
+      {
+        id: 'p-1',
+        name: 'LinXiao',
+        role: 'Tank',
+        teamId: 'team-1',
+        weapon1: 'Stormbreaker Spear',
+        weapon2: 'Thundercry Blade',
+        notes: 'Frontline shotcaller',
+      },
+      {
+        id: 'p-2',
+        name: 'SuWan',
+        role: 'Healer',
+        teamId: 'team-1',
+        weapon1: 'Panacea Fan',
+        weapon2: 'Soulshade Umbrella',
+        notes: 'Main group sustain',
+      },
+      {
+        id: 'p-3',
+        name: 'ChenYu',
+        role: 'DPS',
+        teamId: 'team-1',
+        weapon1: 'Nameless Sword',
+        weapon2: 'Nameless Spear',
+        notes: 'Mid burst',
+      },
+      {
+        id: 'p-4',
+        name: 'ShenMo',
+        role: 'DPS',
+        teamId: 'team-2',
+        weapon1: 'Infernal Twinblades',
+        weapon2: 'Mortal Rope Dart',
+        notes: 'Backline diver',
+      },
+      {
+        id: 'p-5',
+        name: 'GuQing',
+        role: 'DPS',
+        teamId: 'team-2',
+        weapon1: 'Strategic Sword',
+        weapon2: 'Heavenquaker Spear',
+        notes: 'North boss control',
+      },
+      {
+        id: 'p-6',
+        name: 'BaiHe',
+        role: 'Healer',
+        teamId: 'team-2',
+        weapon1: 'Soulshade Umbrella',
+        weapon2: 'Museflow Waist Drum',
+        notes: 'Flank sustain',
+      },
+    ],
+    placements: [
+      { id: 'pl-t1', kind: 'team', refId: 'team-1', label: 'Team 1 — Vanguard', x: 0.715, y: 0.5, shape: 'triangle' },
+      { id: 'pl-t2', kind: 'team', refId: 'team-2', label: 'Team 2 — Flank', x: 0.685, y: 0.275, shape: 'round' },
+    ],
+    markers: [
+      { id: 'mk-1', type: 'attack', x: 0.42, y: 0.19 },
+      { id: 'mk-2', type: 'note', x: 0.5, y: 0.74, text: 'Contest Mid Tower → rotate North Boss at 5m', collapsed: false },
+    ],
+    strokes: [],
+    objectives: {
+      bosses: true,
+      outposts: true,
+      towers: true,
+      jungleMobs: true,
+      trees: true,
+      geese: true,
+      redTree: { x: 0.18, y: 0.5 },
+      redGoose: { x: 0.205, y: 0.5 },
+      blueTree: { x: 0.818, y: 0.5 },
+      blueGoose: { x: 0.79, y: 0.5 },
+    },
+    mapPreset: 'arena-dark',
+    customMapDataUrl: null,
+    gvgPhase: 0,
+  };
+}
+
+export function normalizeBoardState(raw: Partial<BoardState> | null | undefined, fallback: BoardState): BoardState {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const preset: MapPreset =
+    raw.mapPreset === 'arena-classic' || raw.mapPreset === 'arena-dark' ? raw.mapPreset : 'arena-dark';
+  return {
+    ...fallback,
+    ...raw,
+    mapPreset: preset,
+    objectives: {
+      ...fallback.objectives,
+      ...(raw.objectives ?? {}),
+      outposts: raw.objectives?.outposts ?? true,
+    },
+  };
+}
+
+export function createDefaultBoardState(clientId: string): BoardState {
+  return {
+    ...createDefaultSnapshot(),
+    strategySlots: [],
+    updatedAt: new Date().toISOString(),
+    updatedBy: clientId,
+  };
+}

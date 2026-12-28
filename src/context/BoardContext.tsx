@@ -1,0 +1,903 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  BoardSnapshot,
+  BoardState,
+  DrawingStroke,
+  FormationShape,
+  GvgPhase,
+  MapPreset,
+  MarkerType,
+  ObjectiveLayers,
+  PlacedUnit,
+  Player,
+  Point,
+  Role,
+  SyncStatus,
+  TacticalMarker,
+  Team,
+} from '../types/board';
+import {
+  QUICK_POPULATE_ENEMIES,
+  TEAM_COLORS,
+  clampGoosePosition,
+  createDefaultBoardState,
+  createEnemyPlacement,
+  normalizeBoardState,
+} from '../lib/defaultState';
+import { BoardSyncClient, getCloudConfig } from '../lib/sync';
+
+const MAX_HISTORY = 50;
+
+function extractSnapshot(state: BoardState): BoardSnapshot {
+  return {
+    players: state.players,
+    teams: state.teams,
+    placements: state.placements,
+    markers: state.markers,
+    strokes: state.strokes,
+    objectives: state.objectives,
+    mapPreset: state.mapPreset,
+    customMapDataUrl: state.customMapDataUrl,
+    gvgPhase: state.gvgPhase,
+  };
+}
+
+function getInitialRoom(): string {
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get('room')?.trim();
+  if (!raw) return 'main';
+  return raw.toLowerCase().replace(/[^a-z0-9-_]/g, '-').slice(0, 48) || 'main';
+}
+
+export interface BoardContextValue {
+  state: BoardState;
+  roomId: string;
+  setRoomId: (room: string) => void;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  peerCount: number;
+  isCloudConfigured: boolean;
+  reconnectSync: () => void;
+  toast: string | null;
+  showToast: (msg: string) => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  undo: () => void;
+  redo: () => void;
+  // Roster & Teams
+  addPlayer: (player: Omit<Player, 'id'>) => Player;
+  addMultiplePlayers: (players: Player[], teams?: Team[]) => void;
+  updatePlayer: (id: string, patch: Partial<Omit<Player, 'id'>>) => void;
+  deletePlayer: (id: string) => void;
+  duplicatePlayer: (id: string) => void;
+  replaceRoster: (players: Player[], teams: Team[]) => void;
+  addTeam: (name?: string) => Team;
+  renameTeam: (id: string, name: string) => void;
+  deleteTeam: (id: string) => void;
+  // Placements
+  placePlayer: (playerId: string, x?: number, y?: number) => PlacedUnit;
+  placeTeam: (teamId: string, x?: number, y?: number) => PlacedUnit;
+  placeEnemyGroup: (x: number, y: number) => PlacedUnit;
+  quickPopulateEnemies: () => number;
+  movePlacement: (id: string, x: number, y: number, commitHistory?: boolean) => void;
+  setPlacementShape: (id: string, shape: FormationShape) => void;
+  splitEnemyMember: (placementId: string, memberId: string) => void;
+  splitTeamPlayerOut: (placementId: string, playerId: string) => void;
+  splitTeamIntoSinglePlayers: (placementId: string) => void;
+  removePlacement: (id: string) => void;
+  clearPlacements: () => void;
+  // Markers
+  addMarker: (type: MarkerType, x: number, y: number, text?: string) => TacticalMarker;
+  updateMarker: (id: string, patch: Partial<Omit<TacticalMarker, 'id'>>, commitHistory?: boolean) => void;
+  removeMarker: (id: string) => void;
+  // Drawings
+  addStroke: (stroke: Omit<DrawingStroke, 'id'>) => DrawingStroke;
+  updateStroke: (id: string, patch: Partial<Omit<DrawingStroke, 'id'>>, commitHistory?: boolean) => void;
+  removeStroke: (id: string) => void;
+  clearDrawings: () => void;
+  // Objectives / Phase / Custom Map
+  toggleObjectiveLayer: (key: 'bosses' | 'outposts' | 'towers' | 'jungleMobs' | 'trees' | 'geese') => void;
+  moveObjectivePoint: (key: 'blueTree' | 'redTree' | 'blueGoose' | 'redGoose', p: Point, commitHistory?: boolean) => void;
+  setGvgPhase: (phase: GvgPhase) => void;
+  setMapPreset: (preset: MapPreset) => void;
+  setCustomMap: (dataUrl: string | null) => void;
+  // Strategy slots (5)
+  saveStrategySlot: (slot: number, name: string) => void;
+  loadStrategySlot: (slot: number) => void;
+  deleteStrategySlot: (slot: number) => void;
+  resetBoardToDefault: () => void;
+}
+
+const BoardContext = createContext<BoardContextValue | null>(null);
+
+export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const clientIdRef = useRef<string>(
+    (() => {
+      try {
+        const existing = sessionStorage.getItem('wwmops_client_id');
+        if (existing) return existing;
+        const created = `c-${crypto.randomUUID().slice(0, 8)}`;
+        sessionStorage.setItem('wwmops_client_id', created);
+        return created;
+      } catch {
+        return `c-${Math.random().toString(36).slice(2, 10)}`;
+      }
+    })(),
+  );
+
+  const [roomId, setRoomIdRaw] = useState<string>(getInitialRoom);
+  const [state, setState] = useState<BoardState>(() => createDefaultBoardState(clientIdRef.current));
+  const stateRef = useRef<BoardState>(state);
+  stateRef.current = state;
+
+  const [past, setPast] = useState<BoardSnapshot[]>([]);
+  const [future, setFuture] = useState<BoardSnapshot[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [peerCount, setPeerCount] = useState<number>(1);
+  const [syncNonce, setSyncNonce] = useState<number>(0);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const syncRef = useRef<BoardSyncClient | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const setRoomId = useCallback((nextRoom: string) => {
+    const clean = nextRoom.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-').slice(0, 48) || 'main';
+    setRoomIdRaw(clean);
+    const url = new URL(window.location.href);
+    if (clean === 'main') {
+      url.searchParams.delete('room');
+    } else {
+      url.searchParams.set('room', clean);
+    }
+    window.history.replaceState({}, '', url.toString());
+    setPast([]);
+    setFuture([]);
+    showToast(`Switched to room "${clean}"`);
+  }, [showToast]);
+
+  useEffect(() => {
+    let active = true;
+    const fallback = createDefaultBoardState(clientIdRef.current);
+    const client = new BoardSyncClient(roomId, clientIdRef.current, {
+      onRemoteState: (remote) => {
+        if (!active) return;
+        setState(normalizeBoardState(remote, createDefaultBoardState(clientIdRef.current)));
+      },
+      onStatusChange: (status, errMsg) => {
+        if (!active) return;
+        setSyncStatus(status);
+        setSyncError(errMsg ?? null);
+      },
+      onPeerCountChange: (count) => {
+        if (!active) return;
+        setPeerCount(count);
+      },
+    });
+    syncRef.current = client;
+
+    void client.connect(fallback).then((resolved) => {
+      if (!active) return;
+      setState(normalizeBoardState(resolved, fallback));
+    });
+
+    return () => {
+      active = false;
+      client.dispose();
+      if (syncRef.current === client) {
+        syncRef.current = null;
+      }
+    };
+  }, [roomId, syncNonce]);
+
+  const reconnectSync = useCallback(() => {
+    setSyncNonce((n) => n + 1);
+  }, []);
+
+  const commit = useCallback(
+    (updater: (prev: BoardState) => BoardState, recordHistory = true) => {
+      const prev = stateRef.current;
+      const updated = updater(prev);
+      const stamped: BoardState = {
+        ...updated,
+        updatedAt: new Date().toISOString(),
+        updatedBy: clientIdRef.current,
+      };
+      if (recordHistory) {
+        setPast((p) => [...p.slice(-(MAX_HISTORY - 1)), extractSnapshot(prev)]);
+        setFuture([]);
+      }
+      setState(stamped);
+      syncRef.current?.pushState(stamped);
+      return stamped;
+    },
+    [],
+  );
+
+  const undo = useCallback(() => {
+    setPast((prevPast) => {
+      if (prevPast.length === 0) return prevPast;
+      const last = prevPast[prevPast.length - 1];
+      const currentSnap = extractSnapshot(stateRef.current);
+      setFuture((f) => [currentSnap, ...f.slice(0, MAX_HISTORY - 1)]);
+      const restored: BoardState = {
+        ...stateRef.current,
+        ...last,
+        updatedAt: new Date().toISOString(),
+        updatedBy: clientIdRef.current,
+      };
+      setState(restored);
+      syncRef.current?.pushState(restored);
+      showToast('Undid last change');
+      return prevPast.slice(0, -1);
+    });
+  }, [showToast]);
+
+  const redo = useCallback(() => {
+    setFuture((prevFuture) => {
+      if (prevFuture.length === 0) return prevFuture;
+      const next = prevFuture[0];
+      const currentSnap = extractSnapshot(stateRef.current);
+      setPast((p) => [...p.slice(-(MAX_HISTORY - 1)), currentSnap]);
+      const restored: BoardState = {
+        ...stateRef.current,
+        ...next,
+        updatedAt: new Date().toISOString(),
+        updatedBy: clientIdRef.current,
+      };
+      setState(restored);
+      syncRef.current?.pushState(restored);
+      showToast('Redid change');
+      return prevFuture.slice(1);
+    });
+  }, [showToast]);
+
+  // --- Roster & Teams ---
+  const addPlayer = useCallback(
+    (input: Omit<Player, 'id'>) => {
+      const player: Player = {
+        id: `p-${crypto.randomUUID().slice(0, 8)}`,
+        name: input.name.trim() || 'New Player',
+        role: (input.role || 'DPS') as Role,
+        teamId: input.teamId ?? null,
+        weapon1: input.weapon1 || '',
+        weapon2: input.weapon2 || '',
+        notes: input.notes || '',
+      };
+      commit((prev) => ({ ...prev, players: [...prev.players, player] }));
+      return player;
+    },
+    [commit],
+  );
+
+  const addMultiplePlayers = useCallback(
+    (players: Player[], teams?: Team[]) => {
+      commit((prev) => ({
+        ...prev,
+        teams: teams ?? prev.teams,
+        players: [...prev.players, ...players],
+      }));
+    },
+    [commit],
+  );
+
+  const updatePlayer = useCallback(
+    (id: string, patch: Partial<Omit<Player, 'id'>>) => {
+      commit((prev) => ({
+        ...prev,
+        players: prev.players.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+        placements: prev.placements.map((pl) =>
+          pl.kind === 'player' && pl.refId === id && patch.name
+            ? { ...pl, label: patch.name }
+            : pl,
+        ),
+      }));
+    },
+    [commit],
+  );
+
+  const deletePlayer = useCallback(
+    (id: string) => {
+      commit((prev) => ({
+        ...prev,
+        players: prev.players.filter((p) => p.id !== id),
+        placements: prev.placements.filter((pl) => !(pl.kind === 'player' && pl.refId === id)),
+      }));
+    },
+    [commit],
+  );
+
+  const duplicatePlayer = useCallback(
+    (id: string) => {
+      commit((prev) => {
+        const target = prev.players.find((p) => p.id === id);
+        if (!target) return prev;
+        const copy: Player = {
+          ...target,
+          id: `p-${crypto.randomUUID().slice(0, 8)}`,
+          name: `${target.name} (Copy)`,
+        };
+        const idx = prev.players.findIndex((p) => p.id === id);
+        const nextPlayers = [...prev.players];
+        nextPlayers.splice(idx + 1, 0, copy);
+        return { ...prev, players: nextPlayers };
+      });
+    },
+    [commit],
+  );
+
+  const replaceRoster = useCallback(
+    (players: Player[], teams: Team[]) => {
+      commit((prev) => ({
+        ...prev,
+        players,
+        teams,
+        placements: prev.placements.filter((pl) => {
+          if (pl.kind === 'enemy_group') return true;
+          if (pl.kind === 'player') return players.some((p) => p.id === pl.refId);
+          return teams.some((t) => t.id === pl.refId);
+        }),
+      }));
+    },
+    [commit],
+  );
+
+  const addTeam = useCallback(
+    (name?: string) => {
+      const currentCount = stateRef.current.teams.length;
+      const team: Team = {
+        id: `team-${crypto.randomUUID().slice(0, 8)}`,
+        name: name?.trim() || `Team ${currentCount + 1}`,
+        color: TEAM_COLORS[currentCount % TEAM_COLORS.length],
+      };
+      commit((prev) => ({ ...prev, teams: [...prev.teams, team] }));
+      return team;
+    },
+    [commit],
+  );
+
+  const renameTeam = useCallback(
+    (id: string, name: string) => {
+      const clean = name.trim();
+      if (!clean) return;
+      commit((prev) => ({
+        ...prev,
+        teams: prev.teams.map((t) => (t.id === id ? { ...t, name: clean } : t)),
+        placements: prev.placements.map((pl) =>
+          pl.kind === 'team' && pl.refId === id ? { ...pl, label: clean } : pl,
+        ),
+      }));
+    },
+    [commit],
+  );
+
+  const deleteTeam = useCallback(
+    (id: string) => {
+      commit((prev) => ({
+        ...prev,
+        teams: prev.teams.filter((t) => t.id !== id),
+        players: prev.players.map((p) => (p.teamId === id ? { ...p, teamId: null } : p)),
+        placements: prev.placements.filter((pl) => !(pl.kind === 'team' && pl.refId === id)),
+      }));
+    },
+    [commit],
+  );
+
+  // --- Placements ---
+  const placePlayer = useCallback(
+    (playerId: string, x = 0.25, y = 0.5) => {
+      const player = stateRef.current.players.find((p) => p.id === playerId);
+      const existing = stateRef.current.placements.find(
+        (pl) => pl.kind === 'player' && pl.refId === playerId,
+      );
+      if (existing) {
+        commit((prev) => ({
+          ...prev,
+          placements: prev.placements.map((pl) => (pl.id === existing.id ? { ...pl, x, y } : pl)),
+        }));
+        return { ...existing, x, y };
+      }
+      const placed: PlacedUnit = {
+        id: `pl-${crypto.randomUUID().slice(0, 8)}`,
+        kind: 'player',
+        refId: playerId,
+        label: player?.name ?? 'Player',
+        x,
+        y,
+      };
+      commit((prev) => ({ ...prev, placements: [...prev.placements, placed] }));
+      return placed;
+    },
+    [commit],
+  );
+
+  const placeTeam = useCallback(
+    (teamId: string, x = 0.35, y = 0.5) => {
+      const team = stateRef.current.teams.find((t) => t.id === teamId);
+      const existing = stateRef.current.placements.find(
+        (pl) => pl.kind === 'team' && pl.refId === teamId,
+      );
+      if (existing) {
+        commit((prev) => ({
+          ...prev,
+          placements: prev.placements.map((pl) => (pl.id === existing.id ? { ...pl, x, y } : pl)),
+        }));
+        return { ...existing, x, y };
+      }
+      const placed: PlacedUnit = {
+        id: `pl-${crypto.randomUUID().slice(0, 8)}`,
+        kind: 'team',
+        refId: teamId,
+        label: team?.name ?? 'Team',
+        x,
+        y,
+        shape: 'triangle',
+      };
+      commit((prev) => ({ ...prev, placements: [...prev.placements, placed] }));
+      return placed;
+    },
+    [commit],
+  );
+
+  const placeEnemyGroup = useCallback(
+    (x: number, y: number) => {
+      const placed = createEnemyPlacement(x, y);
+      commit((prev) => ({ ...prev, placements: [...prev.placements, placed] }));
+      return placed;
+    },
+    [commit],
+  );
+
+  const quickPopulateEnemies = useCallback(() => {
+    let added = 0;
+    commit((prev) => {
+      const missing = QUICK_POPULATE_ENEMIES.filter(
+        (preset) => !prev.placements.some((pl) => pl.kind === 'enemy_group' && pl.refId === preset.refId),
+      );
+      added = missing.length;
+      if (missing.length === 0) return prev;
+      const toAdd = missing.map((m) => createEnemyPlacement(m.x, m.y, m.refId, m.label));
+      return { ...prev, placements: [...prev.placements, ...toAdd] };
+    });
+    if (added > 0) {
+      showToast(`Placed ${added} enemy group${added === 1 ? '' : 's'} of five.`);
+    } else {
+      showToast('All six enemy groups are already on the map.');
+    }
+    return added;
+  }, [commit, showToast]);
+
+  const movePlacement = useCallback(
+    (id: string, x: number, y: number, commitHistory = true) => {
+      const cx = Math.max(0.02, Math.min(0.98, x));
+      const cy = Math.max(0.02, Math.min(0.98, y));
+      commit(
+        (prev) => ({
+          ...prev,
+          placements: prev.placements.map((pl) => (pl.id === id ? { ...pl, x: cx, y: cy } : pl)),
+        }),
+        commitHistory,
+      );
+    },
+    [commit],
+  );
+
+  const setPlacementShape = useCallback(
+    (id: string, shape: FormationShape) => {
+      commit((prev) => ({
+        ...prev,
+        placements: prev.placements.map((pl) => (pl.id === id ? { ...pl, shape } : pl)),
+      }));
+    },
+    [commit],
+  );
+
+  const splitEnemyMember = useCallback(
+    (placementId: string, memberId: string) => {
+      commit((prev) => {
+        const pl = prev.placements.find((item) => item.id === placementId);
+        if (!pl || pl.kind !== 'enemy_group' || !pl.enemyMembers || pl.enemyMembers.length <= 1) return prev;
+        const member = pl.enemyMembers.find((m) => m.id === memberId);
+        if (!member) return prev;
+        const remaining = pl.enemyMembers.filter((m) => m.id !== memberId);
+        const marker: TacticalMarker = {
+          id: `mk-${crypto.randomUUID().slice(0, 8)}`,
+          type: member.role === 'healer' ? 'enemy_healer' : 'enemy_dps',
+          x: Math.min(0.96, pl.x + 0.045),
+          y: Math.min(0.96, pl.y + 0.045),
+        };
+        return {
+          ...prev,
+          placements: prev.placements.map((item) =>
+            item.id === placementId ? { ...item, enemyMembers: remaining } : item,
+          ),
+          markers: [...prev.markers, marker],
+        };
+      });
+      showToast('Split enemy member out as a marker.');
+    },
+    [commit, showToast],
+  );
+
+  const splitTeamPlayerOut = useCallback(
+    (placementId: string, playerId: string) => {
+      commit((prev) => {
+        const pl = prev.placements.find((item) => item.id === placementId);
+        const player = prev.players.find((p) => p.id === playerId);
+        if (!pl || pl.kind !== 'team' || !player) return prev;
+        const nextPlayers = prev.players.map((p) => (p.id === playerId ? { ...p, teamId: null } : p));
+        const solo: PlacedUnit = {
+          id: `pl-${crypto.randomUUID().slice(0, 8)}`,
+          kind: 'player',
+          refId: player.id,
+          label: player.name,
+          x: Math.min(0.96, pl.x + 0.055),
+          y: Math.min(0.96, pl.y + 0.05),
+        };
+        return {
+          ...prev,
+          players: nextPlayers,
+          placements: [...prev.placements, solo],
+        };
+      });
+      showToast('Split player out from team.');
+    },
+    [commit, showToast],
+  );
+
+  const splitTeamIntoSinglePlayers = useCallback(
+    (placementId: string) => {
+      commit((prev) => {
+        const pl = prev.placements.find((item) => item.id === placementId);
+        if (!pl || pl.kind !== 'team') return prev;
+        const members = prev.players.filter((p) => p.teamId === pl.refId);
+        if (members.length === 0) return prev;
+        const radius = 0.048;
+        const solos: PlacedUnit[] = members.map((m, idx) => {
+          const angle = (idx / members.length) * Math.PI * 2 - Math.PI / 2;
+          return {
+            id: `pl-${crypto.randomUUID().slice(0, 8)}`,
+            kind: 'player',
+            refId: m.id,
+            label: m.name,
+            x: Math.max(0.03, Math.min(0.97, pl.x + Math.cos(angle) * radius)),
+            y: Math.max(0.03, Math.min(0.97, pl.y + Math.sin(angle) * radius)),
+          };
+        });
+        return {
+          ...prev,
+          placements: [...prev.placements.filter((item) => item.id !== placementId), ...solos],
+        };
+      });
+      showToast('Split team into individual placed players.');
+    },
+    [commit, showToast],
+  );
+
+  const removePlacement = useCallback(
+    (id: string) => {
+      commit((prev) => ({
+        ...prev,
+        placements: prev.placements.filter((pl) => pl.id !== id),
+      }));
+    },
+    [commit],
+  );
+
+  const clearPlacements = useCallback(() => {
+    commit((prev) => ({
+      ...prev,
+      placements: [],
+      markers: [],
+    }));
+    showToast('Cleared all placements and markers.');
+  }, [commit, showToast]);
+
+  // --- Markers ---
+  const addMarker = useCallback(
+    (type: MarkerType, x: number, y: number, text?: string) => {
+      const marker: TacticalMarker = {
+        id: `mk-${crypto.randomUUID().slice(0, 8)}`,
+        type,
+        x: Math.max(0.02, Math.min(0.98, x)),
+        y: Math.max(0.02, Math.min(0.98, y)),
+        ...(type === 'note' ? { text: text ?? 'Tactical note...', collapsed: false } : {}),
+      };
+      commit((prev) => ({ ...prev, markers: [...prev.markers, marker] }));
+      return marker;
+    },
+    [commit],
+  );
+
+  const updateMarker = useCallback(
+    (id: string, patch: Partial<Omit<TacticalMarker, 'id'>>, commitHistory = true) => {
+      commit(
+        (prev) => ({
+          ...prev,
+          markers: prev.markers.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+        }),
+        commitHistory,
+      );
+    },
+    [commit],
+  );
+
+  const removeMarker = useCallback(
+    (id: string) => {
+      commit((prev) => ({
+        ...prev,
+        markers: prev.markers.filter((m) => m.id !== id),
+      }));
+    },
+    [commit],
+  );
+
+  // --- Drawings ---
+  const addStroke = useCallback(
+    (input: Omit<DrawingStroke, 'id'>) => {
+      const stroke: DrawingStroke = {
+        ...input,
+        id: `st-${crypto.randomUUID().slice(0, 8)}`,
+      };
+      commit((prev) => ({ ...prev, strokes: [...prev.strokes, stroke] }));
+      return stroke;
+    },
+    [commit],
+  );
+
+  const updateStroke = useCallback(
+    (id: string, patch: Partial<Omit<DrawingStroke, 'id'>>, commitHistory = true) => {
+      commit(
+        (prev) => ({
+          ...prev,
+          strokes: prev.strokes.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+        }),
+        commitHistory,
+      );
+    },
+    [commit],
+  );
+
+  const removeStroke = useCallback(
+    (id: string) => {
+      commit((prev) => ({
+        ...prev,
+        strokes: prev.strokes.filter((s) => s.id !== id),
+      }));
+    },
+    [commit],
+  );
+
+  const clearDrawings = useCallback(() => {
+    commit((prev) => ({ ...prev, strokes: [] }));
+    showToast('Cleared all drawings.');
+  }, [commit, showToast]);
+
+  // --- Objectives / Phase / Map ---
+  const toggleObjectiveLayer = useCallback(
+    (key: 'bosses' | 'outposts' | 'towers' | 'jungleMobs' | 'trees' | 'geese') => {
+      commit((prev) => ({
+        ...prev,
+        objectives: { ...prev.objectives, [key]: !prev.objectives[key] } as ObjectiveLayers,
+      }));
+    },
+    [commit],
+  );
+
+  const moveObjectivePoint = useCallback(
+    (key: 'blueTree' | 'redTree' | 'blueGoose' | 'redGoose', p: Point, commitHistory = true) => {
+      const nextPoint: Point =
+        key === 'blueGoose'
+          ? clampGoosePosition('blue', p)
+          : key === 'redGoose'
+            ? clampGoosePosition('red', p)
+            : { x: Math.max(0.03, Math.min(0.97, p.x)), y: Math.max(0.03, Math.min(0.97, p.y)) };
+      commit(
+        (prev) => ({
+          ...prev,
+          objectives: { ...prev.objectives, [key]: nextPoint },
+        }),
+        commitHistory,
+      );
+    },
+    [commit],
+  );
+
+  const setGvgPhase = useCallback(
+    (phase: GvgPhase) => {
+      commit((prev) => ({ ...prev, gvgPhase: phase }));
+    },
+    [commit],
+  );
+
+  const setMapPreset = useCallback(
+    (preset: MapPreset) => {
+      commit((prev) => ({ ...prev, mapPreset: preset, customMapDataUrl: null }));
+      showToast(preset === 'arena-classic' ? 'Switched to Arena (Classic).' : 'Switched to Arena (Dark).');
+    },
+    [commit, showToast],
+  );
+
+  const setCustomMap = useCallback(
+    (dataUrl: string | null) => {
+      commit((prev) => ({ ...prev, customMapDataUrl: dataUrl }));
+      showToast(dataUrl ? 'Custom map uploaded & synced.' : 'Restored selected arena map.');
+    },
+    [commit, showToast],
+  );
+
+  // --- Strategy Slots (5) ---
+  const saveStrategySlot = useCallback(
+    (slot: number, name: string) => {
+      commit((prev) => {
+        const snapshot = extractSnapshot(prev);
+        const entry = {
+          slot,
+          name: name.trim() || `Strategy ${slot}`,
+          updatedAt: new Date().toISOString(),
+          snapshot,
+        };
+        const others = prev.strategySlots.filter((s) => s.slot !== slot);
+        return {
+          ...prev,
+          strategySlots: [...others, entry].sort((a, b) => a.slot - b.slot),
+        };
+      });
+      showToast(`Saved to Slot ${slot}.`);
+    },
+    [commit, showToast],
+  );
+
+  const loadStrategySlot = useCallback(
+    (slot: number) => {
+      const found = stateRef.current.strategySlots.find((s) => s.slot === slot);
+      if (!found) return;
+      commit((prev) => ({
+        ...prev,
+        ...found.snapshot,
+      }));
+      showToast(`Loaded "${found.name}".`);
+    },
+    [commit, showToast],
+  );
+
+  const deleteStrategySlot = useCallback(
+    (slot: number) => {
+      commit((prev) => ({
+        ...prev,
+        strategySlots: prev.strategySlots.filter((s) => s.slot !== slot),
+      }));
+      showToast(`Cleared Slot ${slot}.`);
+    },
+    [commit, showToast],
+  );
+
+  const resetBoardToDefault = useCallback(() => {
+    commit((prev) => ({
+      ...createDefaultBoardState(clientIdRef.current),
+      strategySlots: prev.strategySlots,
+    }));
+    showToast('Reset board to starter template.');
+  }, [commit, showToast]);
+
+  const value = useMemo<BoardContextValue>(
+    () => ({
+      state,
+      roomId,
+      setRoomId,
+      syncStatus,
+      syncError,
+      peerCount,
+      isCloudConfigured: Boolean(getCloudConfig()),
+      reconnectSync,
+      toast,
+      showToast,
+      canUndo: past.length > 0,
+      canRedo: future.length > 0,
+      undo,
+      redo,
+      addPlayer,
+      addMultiplePlayers,
+      updatePlayer,
+      deletePlayer,
+      duplicatePlayer,
+      replaceRoster,
+      addTeam,
+      renameTeam,
+      deleteTeam,
+      placePlayer,
+      placeTeam,
+      placeEnemyGroup,
+      quickPopulateEnemies,
+      movePlacement,
+      setPlacementShape,
+      splitEnemyMember,
+      splitTeamPlayerOut,
+      splitTeamIntoSinglePlayers,
+      removePlacement,
+      clearPlacements,
+      addMarker,
+      updateMarker,
+      removeMarker,
+      addStroke,
+      updateStroke,
+      removeStroke,
+      clearDrawings,
+      toggleObjectiveLayer,
+      moveObjectivePoint,
+      setGvgPhase,
+      setMapPreset,
+      setCustomMap,
+      saveStrategySlot,
+      loadStrategySlot,
+      deleteStrategySlot,
+      resetBoardToDefault,
+    }),
+    [
+      state,
+      roomId,
+      setRoomId,
+      syncStatus,
+      syncError,
+      peerCount,
+      reconnectSync,
+      toast,
+      showToast,
+      past.length,
+      future.length,
+      undo,
+      redo,
+      addPlayer,
+      addMultiplePlayers,
+      updatePlayer,
+      deletePlayer,
+      duplicatePlayer,
+      replaceRoster,
+      addTeam,
+      renameTeam,
+      deleteTeam,
+      placePlayer,
+      placeTeam,
+      placeEnemyGroup,
+      quickPopulateEnemies,
+      movePlacement,
+      setPlacementShape,
+      splitEnemyMember,
+      splitTeamPlayerOut,
+      splitTeamIntoSinglePlayers,
+      removePlacement,
+      clearPlacements,
+      addMarker,
+      updateMarker,
+      removeMarker,
+      addStroke,
+      updateStroke,
+      removeStroke,
+      clearDrawings,
+      toggleObjectiveLayer,
+      moveObjectivePoint,
+      setGvgPhase,
+      setMapPreset,
+      setCustomMap,
+      saveStrategySlot,
+      loadStrategySlot,
+      deleteStrategySlot,
+      resetBoardToDefault,
+    ],
+  );
+
+  return <BoardContext.Provider value={value}>{children}</BoardContext.Provider>;
+};
+
+export function useBoard(): BoardContextValue {
+  const ctx = useContext(BoardContext);
+  if (!ctx) throw new Error('useBoard must be used inside BoardProvider');
+  return ctx;
+}
