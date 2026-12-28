@@ -161,7 +161,7 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
 
         <div className="toolbar-group">
           <div
-            style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden', background: 'var(--bg-card)' }}
+            className="preset-tabs"
             role="group"
             aria-label="Map style switcher"
           >
@@ -171,8 +171,7 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
                 <button
                   key={preset.id}
                   type="button"
-                  className={`btn btn-sm ${isActive ? 'btn-active' : ''}`}
-                  style={{ border: 'none', borderRadius: 0 }}
+                  className={`preset-tab ${isActive ? 'active' : ''}`}
                   onClick={() => setMapPreset(preset.id)}
                   title={`Switch map to ${preset.label}`}
                 >
@@ -221,8 +220,8 @@ export const WarMapPage: React.FC<WarMapPageProps> = ({ onOpenRosterSheet }) => 
             </button>
             {slotsOpen && (
               <div className="popover-menu">
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--gold-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
-                  Strategy Slots (Synced)
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>
+                  Strategy slots (synced)
                 </div>
                 <input
                   className="input"

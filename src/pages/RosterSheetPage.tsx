@@ -190,8 +190,8 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
     <div className="roster-page" onPaste={handleSheetPaste}>
       <div className="roster-topbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <h1 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 18, color: 'var(--gold)', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <FileSpreadsheet size={18} /> Roster Spreadsheet
+          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <FileSpreadsheet size={18} /> Roster Sheet
           </h1>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {state.players.length} total · <span style={{ color: 'var(--tank)' }}>{totalTanks} Tank</span> ·{' '}
@@ -237,7 +237,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
           onClick={() => setTeamFilter('ALL')}
         >
           <strong>All Teams</strong>
-          <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{state.players.length}</span>
+          <span style={{ color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>{state.players.length}</span>
         </button>
 
         {state.teams.map((t) => {
@@ -254,7 +254,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
             >
               <span className="team-dot" style={{ background: t.color }} />
               <strong>{t.name}</strong>
-              <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
+              <span style={{ fontSize: 11, fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>
                 {tk}T/{dp}D/{hl}H
               </span>
             </button>
@@ -267,7 +267,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
           onClick={() => setTeamFilter('UNASSIGNED')}
         >
           <span style={{ color: 'var(--text-muted)' }}>Unassigned</span>
-          <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>
+          <span style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-dim)' }}>
             {state.players.filter((p) => !p.teamId || !state.teams.some((t) => t.id === p.teamId)).length}
           </span>
         </button>
@@ -425,7 +425,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
                         onChange={(e) => updatePlayer(p.id, { weapon1: e.target.value })}
                         onKeyDown={(e) => handleCellKeyNav(e, rIdx, 3)}
                       >
-                        <option value="">— None —</option>
+                        <option value="">None</option>
                         {WEAPONS.map((w) => (
                           <option key={w.name} value={w.name}>{w.name}</option>
                         ))}
@@ -439,7 +439,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
                         onChange={(e) => updatePlayer(p.id, { weapon2: e.target.value })}
                         onKeyDown={(e) => handleCellKeyNav(e, rIdx, 4)}
                       >
-                        <option value="">— None —</option>
+                        <option value="">None</option>
                         {WEAPONS.map((w) => (
                           <option key={w.name} value={w.name}>{w.name}</option>
                         ))}
@@ -459,7 +459,7 @@ export const RosterSheetPage: React.FC<RosterSheetPageProps> = ({ onGoToMap }) =
                           {pathway.label}
                         </span>
                       ) : (
-                        <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>—</span>
+                        <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>-</span>
                       )}
                     </td>
                     <td style={{ textAlign: 'center', padding: '0 4px' }}>

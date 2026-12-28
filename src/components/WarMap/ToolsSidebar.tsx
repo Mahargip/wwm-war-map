@@ -397,7 +397,7 @@ export const ToolsSidebar: React.FC<ToolsSidebarProps> = ({
             <button type="button" className="btn btn-icon" onClick={() => stepPhase(-1)} disabled={phaseIdx <= 0} aria-label="Previous phase">
               <Minus size={13} />
             </button>
-            <strong style={{ fontFamily: 'var(--font-mono)', color: state.gvgPhase === 0 ? 'var(--text-muted)' : 'var(--gold)' }}>
+            <strong style={{ fontVariantNumeric: 'tabular-nums', color: state.gvgPhase === 0 ? 'var(--text-muted)' : 'var(--gold)' }}>
               {state.gvgPhase === 0 ? 'Off' : `${state.gvgPhase} min`}
             </strong>
             <button type="button" className="btn btn-icon" onClick={() => stepPhase(1)} disabled={phaseIdx === PHASES.length - 1} aria-label="Next phase">

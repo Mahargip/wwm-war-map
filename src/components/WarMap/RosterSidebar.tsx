@@ -260,7 +260,7 @@ export const RosterSidebar: React.FC<RosterSidebarProps> = ({ onOpenRosterSheet 
                           {team.name}
                         </span>
                       )}
-                      <span style={{ fontSize: 10, color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
+                      <span style={{ fontSize: 11, color: 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
                         ({members.length})
                       </span>
                     </div>

@@ -43,13 +43,13 @@ export const JungleTimer: React.FC<JungleTimerProps> = ({ onClose }) => {
   const statusText = !running
     ? 'Ready'
     : secondsLeft <= 10
-      ? 'Get ready — jungle spawning!'
+      ? 'Get ready: jungle spawning!'
       : 'Next jungle cue';
 
   return (
     <aside className={`jungle-timer ${compact ? 'compact' : ''}`} aria-label="Jungle timer">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-        <strong style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--gold-muted)' }}>
+        <strong style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
           Jungle timer
         </strong>
         <div style={{ display: 'flex', gap: 3 }}>

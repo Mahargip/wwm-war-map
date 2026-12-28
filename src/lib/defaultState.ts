@@ -136,8 +136,8 @@ export function createEnemyPlacement(x: number, y: number, refId?: string, label
 
 export function createDefaultSnapshot(): BoardSnapshot {
   const teams: Team[] = [
-    { id: 'team-1', name: 'Team 1 — Vanguard', color: '#5fa8ff' },
-    { id: 'team-2', name: 'Team 2 — Flank', color: '#ffcf70' },
+    { id: 'team-1', name: 'Team 1 · Vanguard', color: '#5fa8ff' },
+    { id: 'team-2', name: 'Team 2 · Flank', color: '#ffcf70' },
   ];
 
   return {
@@ -199,8 +199,8 @@ export function createDefaultSnapshot(): BoardSnapshot {
       },
     ],
     placements: [
-      { id: 'pl-t1', kind: 'team', refId: 'team-1', label: 'Team 1 — Vanguard', x: 0.285, y: 0.5, shape: 'triangle' },
-      { id: 'pl-t2', kind: 'team', refId: 'team-2', label: 'Team 2 — Flank', x: 0.305, y: 0.275, shape: 'round' },
+      { id: 'pl-t1', kind: 'team', refId: 'team-1', label: 'Team 1 · Vanguard', x: 0.285, y: 0.5, shape: 'triangle' },
+      { id: 'pl-t2', kind: 'team', refId: 'team-2', label: 'Team 2 · Flank', x: 0.305, y: 0.275, shape: 'round' },
     ],
     markers: [
       { id: 'mk-1', type: 'attack', x: 0.422, y: 0.19 },
